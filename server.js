@@ -71,14 +71,27 @@ function cleanImage(v, max) {
 }
 const cleanAccent = v => /^#[0-9a-fA-F]{6}$/.test(String(v)) ? String(v) : '#8b5cf6';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-function cleanProfile(current, input = {}) {
+const MEDIA_URL_RE = /^\/media\/([a-f0-9]{32})\.(png|jpg|webp|gif|mp4|mov)$/;
+function cleanMediaUrl(v, uid, current, { posterOnly = false } = {}) {
+  if (v == null || v === '') return null;
+  v = String(v);
+  if (v === current) return v; // unchanged (also keeps any older stored value)
+  const m = MEDIA_URL_RE.exec(v);
+  if (!m) throw new Error('Unsupported image or video.');
+  if (posterOnly && !['png', 'jpg', 'webp'].includes(m[2])) throw new Error('Preview must be a still image.');
+  if (!db.prepare('SELECT 1 FROM media WHERE id=? AND owner_id=?').get(m[1], uid)) throw new Error('That upload was not found. Please upload it again.');
+  return v;
+}
+function cleanProfile(current, input = {}, uid) {
   const p = { ...current };
   if ('name' in input) p.name = cleanText(input.name, 40) || current.name || 'Nova User';
   if ('bio' in input) p.bio = cleanText(input.bio, 200);
   if ('tags' in input) p.tags = (Array.isArray(input.tags) ? input.tags : []).map(t => cleanText(t, 24)).filter(Boolean).slice(0, 8);
   if ('accent' in input) p.accent = cleanAccent(input.accent);
-  if ('avatar' in input) p.avatar = cleanImage(input.avatar, 400_000);
-  if ('banner' in input) p.banner = cleanImage(input.banner, 1_200_000);
+  if ('avatar' in input) { p.avatar = cleanMediaUrl(input.avatar, uid, current.avatar); if (p.avatar !== current.avatar) p.avatarPoster = null; }
+  if ('avatarPoster' in input) p.avatarPoster = p.avatar ? cleanMediaUrl(input.avatarPoster, uid, current.avatarPoster, { posterOnly: true }) : null;
+  if ('banner' in input) { p.banner = cleanMediaUrl(input.banner, uid, current.banner); if (p.banner !== current.banner) p.bannerPoster = null; }
+  if ('bannerPoster' in input) p.bannerPoster = p.banner ? cleanMediaUrl(input.bannerPoster, uid, current.bannerPoster, { posterOnly: true }) : null;
   if ('handle' in input) p.handle = cleanHandle(input.handle) || current.handle;
   return p;
 }
@@ -159,7 +172,7 @@ const presence=new Map();
 function publicUser(row){
   const p=json(row.profile_json,defaultProfile(row.id));
   const st=json(row.settings_json,defaultSettings());
-  return {id:row.id,name:p.name,handle:'@'+p.handle,bio:p.bio||'',tags:p.tags||[],accent:p.accent||'#8b5cf6',avatar:p.avatar||null,banner:p.banner||null,online:presence.has(row.id)&&st.online!==false};
+  return {id:row.id,name:p.name,handle:'@'+p.handle,bio:p.bio||'',tags:p.tags||[],accent:p.accent||'#8b5cf6',avatar:p.avatar||null,avatarPoster:p.avatarPoster||null,banner:p.banner||null,bannerPoster:p.bannerPoster||null,online:presence.has(row.id)&&st.online!==false};
 }
 function requireAuth(req,res,next){ if(!req.session.userId) return res.status(401).json({error:'Not authenticated'}); next(); }
 function getUser(userId){return db.prepare('SELECT * FROM users WHERE id=?').get(userId);}
@@ -247,13 +260,15 @@ app.put('/api/state',requireAuth,(req,res)=>{
 });
 app.put('/api/profile',requireAuth,(req,res)=>{
   const u=getUser(req.session.userId);const current=userState(u.id).profile;
-  let p; try{p=cleanProfile(current,req.body||{});}catch(e){return res.status(400).json({error:e.message});}
+  let p; try{p=cleanProfile(current,req.body||{},u.id);}catch(e){return res.status(400).json({error:e.message});}
   if(!p.handle)return res.status(400).json({error:'Handle can only use letters, numbers and underscores.'});
   const taken=db.prepare("SELECT id FROM users WHERE json_extract(profile_json,'$.handle')=? AND id<>?").get(p.handle,u.id);
   if(taken)return res.status(409).json({error:'That handle is already taken.'});
   try{db.prepare('UPDATE users SET profile_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(JSON.stringify(p),u.id);}
   catch{return res.status(409).json({error:'That handle is already taken.'});}
-  broadcastToUser(u.id,{type:'profile_updated',user:publicUser(getUser(u.id))});res.json({profile:p});
+  gcMedia(u.id,p);
+  const pub=publicUser(getUser(u.id));for(const k of new Set([...presence.keys(),u.id]))broadcastToUser(k,{type:'profile_updated',user:pub});
+  res.json({profile:p});
 });
 app.put('/api/settings',requireAuth,(req,res)=>{const u=getUser(req.session.userId);const s=cleanSettings(userState(u.id).settings,req.body||{});db.prepare('UPDATE users SET settings_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(JSON.stringify(s),u.id);broadcastPresence();res.json({settings:s});});
 app.get('/api/friends/requests',requireAuth,(req,res)=>res.json({requests:db.prepare("SELECT id,from_user,to_user,created_at FROM friend_requests WHERE to_user=? AND status='pending' ORDER BY created_at").all(req.session.userId)}));
@@ -324,6 +339,151 @@ app.delete('/api/groups/:groupId',requireAuth,(req,res)=>{
 });
 
 // Serve ONLY the app shell. Never expose the project folder (source, databases, archives).
+// ---------- profile media: images, GIFs and MP4/MOV videos up to 10 minutes ----------
+const MEDIA_DIR = path.join(DATA_DIR, 'media');
+fs.mkdirSync(MEDIA_DIR, { recursive: true });
+for (const f of fs.readdirSync(MEDIA_DIR)) if (f.startsWith('tmp_')) fs.rmSync(path.join(MEDIA_DIR, f), { force: true });
+db.exec(`CREATE TABLE IF NOT EXISTS media (
+  id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, ext TEXT NOT NULL, kind TEXT NOT NULL, size INTEGER NOT NULL, duration REAL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(owner_id) REFERENCES users(id) ON DELETE CASCADE)`);
+const MB = 1024 * 1024;
+const MEDIA_MAX_SECONDS = 600;
+const MEDIA_LIMITS = { image: 8 * MB, gif: 40 * MB, video: 100 * MB, poster: Math.floor(0.6 * MB) };
+const MEDIA_TOTAL_MAX = (Number(process.env.NOVA_MEDIA_MAX_MB) || 2048) * MB;
+const mediaLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 30, key: req => req.session?.userId || req.ip });
+const fmtDuration = sec => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
+
+function sniffMedia(b) {
+  if (b.length < 12) return null;
+  if (b[0] === 0x89 && b.toString('latin1', 1, 4) === 'PNG') return { ext: 'png', kind: 'image' };
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { ext: 'jpg', kind: 'image' };
+  const h6 = b.toString('latin1', 0, 6);
+  if (h6 === 'GIF87a' || h6 === 'GIF89a') return { ext: 'gif', kind: 'gif' };
+  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return { ext: 'webp', kind: 'image' };
+  if (b.toString('latin1', 4, 8) === 'ftyp') return { ext: b.toString('latin1', 8, 12) === 'qt  ' ? 'mov' : 'mp4', kind: 'video' };
+  return null;
+}
+function skipSubBlocks(buf, p) { while (p < buf.length) { const n = buf[p++]; if (n === 0) return p; p += n; } return -1; }
+function gifSeconds(buf) {
+  if (buf.length < 14) return null;
+  const packed = buf[10]; let p = 13, cs = 0;
+  if (packed & 0x80) p += 3 * 2 ** ((packed & 7) + 1);
+  while (p < buf.length) {
+    const b = buf[p++];
+    if (b === 0x3b) break;
+    if (b === 0x21) {
+      const label = buf[p++];
+      if (label === 0xf9 && buf[p] === 4 && p + 4 <= buf.length) { const d = buf.readUInt16LE(p + 2); cs += d < 2 ? 10 : d; }
+      p = skipSubBlocks(buf, p); if (p < 0) return null; continue;
+    }
+    if (b === 0x2c) {
+      if (p + 9 > buf.length) return null;
+      const f = buf[p + 8]; p += 9;
+      if (f & 0x80) p += 3 * 2 ** ((f & 7) + 1);
+      p += 1; p = skipSubBlocks(buf, p); if (p < 0) return null; continue;
+    }
+    return null;
+  }
+  return cs / 100;
+}
+function mvhdSeconds(buf) {
+  let p = 0;
+  while (p + 8 <= buf.length) {
+    const sz = buf.readUInt32BE(p), type = buf.toString('latin1', p + 4, p + 8);
+    if (sz < 8) return null;
+    if (type === 'mvhd') {
+      const d = p + 8; let timescale, dur;
+      if (buf[d] === 1) { if (d + 32 > buf.length) return null; timescale = buf.readUInt32BE(d + 20); dur = Number(buf.readBigUInt64BE(d + 24)); }
+      else { if (d + 20 > buf.length) return null; timescale = buf.readUInt32BE(d + 12); dur = buf.readUInt32BE(d + 16); }
+      return timescale ? dur / timescale : null;
+    }
+    p += sz;
+  }
+  return null;
+}
+function mp4Seconds(file) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const size = fs.fstatSync(fd).size, hdr = Buffer.alloc(16); let pos = 0;
+    while (pos + 8 <= size) {
+      hdr.fill(0); fs.readSync(fd, hdr, 0, 16, pos);
+      let sz = hdr.readUInt32BE(0), head = 8; const type = hdr.toString('latin1', 4, 8);
+      if (sz === 1) { if (pos + 16 > size) return null; sz = Number(hdr.readBigUInt64BE(8)); head = 16; }
+      else if (sz === 0) sz = size - pos;
+      if (sz < head) return null;
+      if (type === 'moov') {
+        if (sz > 32 * MB) return null;
+        const box = Buffer.alloc(sz - head); fs.readSync(fd, box, 0, box.length, pos + head);
+        return mvhdSeconds(box);
+      }
+      pos += sz;
+    }
+    return null;
+  } finally { fs.closeSync(fd); }
+}
+function mediaDirSize() { let t = 0; for (const f of fs.readdirSync(MEDIA_DIR)) { try { t += fs.statSync(path.join(MEDIA_DIR, f)).size; } catch {} } return t; }
+function gcMedia(uid, profile) {
+  const keep = new Set([profile.avatar, profile.avatarPoster, profile.banner, profile.bannerPoster].filter(Boolean).map(u => (MEDIA_URL_RE.exec(u) || [])[1]).filter(Boolean));
+  const rows = db.prepare("SELECT id,ext FROM media WHERE owner_id=? AND created_at < datetime('now','-15 minutes')").all(uid);
+  for (const m of rows) {
+    if (keep.has(m.id)) continue;
+    db.prepare('DELETE FROM media WHERE id=?').run(m.id);
+    fs.rm(path.join(MEDIA_DIR, `${m.id}.${m.ext}`), { force: true }, () => {});
+  }
+}
+app.post('/api/media', requireAuth, mediaLimiter, (req, res) => {
+  const purpose = String(req.query.purpose || '');
+  if (!['avatar', 'banner', 'poster'].includes(purpose)) return res.status(400).json({ error: 'Unknown upload type.' });
+  const len = Number(req.headers['content-length'] || 0);
+  const cap = purpose === 'poster' ? MEDIA_LIMITS.poster : MEDIA_LIMITS.video;
+  if (!len) return res.status(411).json({ error: 'Upload size is required.' });
+  if (len > cap) return res.status(413).json({ error: `That file is too large (max ${Math.floor(cap / MB)} MB).` });
+  if (mediaDirSize() + len > MEDIA_TOTAL_MAX) return res.status(507).json({ error: 'Media storage is full right now. Please try again later.' });
+  const tmp = path.join(MEDIA_DIR, `tmp_${id('up')}`);
+  const out = fs.createWriteStream(tmp);
+  let got = 0, failed = false;
+  const fail = (code, msg) => {
+    if (failed) return; failed = true;
+    req.unpipe(out); out.destroy(); fs.rm(tmp, { force: true }, () => {});
+    if (!res.headersSent) res.status(code).set('Connection', 'close').json({ error: msg });
+  };
+  req.on('data', c => { got += c.length; if (got > len || got > cap) fail(413, 'That file is too large.'); });
+  req.on('error', () => fail(400, 'Upload interrupted.'));
+  req.on('aborted', () => fail(400, 'Upload interrupted.'));
+  out.on('error', () => fail(500, 'Could not save the upload.'));
+  out.on('finish', () => {
+    if (failed) return;
+    try {
+      const fd = fs.openSync(tmp, 'r'), head = Buffer.alloc(16); fs.readSync(fd, head, 0, 16, 0); fs.closeSync(fd);
+      const t = sniffMedia(head);
+      if (!t) throw new Error('Unsupported file. Use PNG, JPEG, WebP, GIF, or an MP4/MOV video.');
+      if (purpose === 'poster' && t.kind !== 'image') throw new Error('Preview must be a still image.');
+      const size = fs.statSync(tmp).size, limit = MEDIA_LIMITS[purpose === 'poster' ? 'poster' : t.kind];
+      if (size > limit) throw new Error(`That ${t.kind === 'video' ? 'video' : t.kind === 'gif' ? 'GIF' : 'image'} is too large (max ${Math.floor(limit / MB) || '0.5'} MB).`);
+      let duration = null;
+      if (t.kind === 'gif') { duration = gifSeconds(fs.readFileSync(tmp)); if (duration == null) throw new Error('Could not read that GIF.'); }
+      if (t.kind === 'video') { duration = mp4Seconds(tmp); if (!duration) throw new Error('Could not read the video length. Try exporting it as a standard MP4.'); }
+      if (duration != null && duration > MEDIA_MAX_SECONDS + 1) throw new Error(`That is ${fmtDuration(duration)} long. The limit is 10 minutes.`);
+      const mid = crypto.randomBytes(16).toString('hex');
+      fs.renameSync(tmp, path.join(MEDIA_DIR, `${mid}.${t.ext}`));
+      db.prepare('INSERT INTO media(id,owner_id,ext,kind,size,duration) VALUES(?,?,?,?,?,?)').run(mid, req.session.userId, t.ext, t.kind, size, duration);
+      res.json({ url: `/media/${mid}.${t.ext}`, kind: t.kind, duration });
+    } catch (e) { fs.rmSync(tmp, { force: true }); res.status(400).json({ error: e.message }); }
+  });
+  req.pipe(out);
+});
+app.get('/media/:file', requireAuth, (req, res) => {
+  if (!/^[a-f0-9]{32}\.(png|jpg|webp|gif|mp4|mov)$/.test(req.params.file)) return res.status(404).end();
+  res.sendFile(path.join(MEDIA_DIR, req.params.file), {
+    headers: { 'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cross-Origin-Resource-Policy': 'same-origin' }
+  }, err => { if (err && !res.headersSent) res.status(404).end(); });
+});
+app.get('/api/users/:id', requireAuth, (req, res) => {
+  const row = getUser(req.params.id);
+  if (!row) return res.status(404).json({ error: 'User not found.' });
+  const friend = !!db.prepare('SELECT 1 FROM friendships WHERE user_id=? AND friend_id=?').get(req.session.userId, row.id);
+  res.json({ user: publicUser(row), friend, joined: row.created_at });
+});
 app.use('/api',(req,res)=>res.status(404).json({error:'Not found.'}));
 app.get('*',(req,res)=>{ if(req.path.startsWith('/ws')) return res.status(404).end(); res.sendFile(path.join(__dirname,'index.html')); });
 app.use((err,req,res,next)=>{

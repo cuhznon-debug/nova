@@ -16,11 +16,19 @@ Sign up in the browser to create your first account. There are no built-in demo 
 |---|---|
 | `SESSION_SECRET` | **Required in production.** Long random string. The server refuses to start without it. |
 | `NOVA_DATA_DIR` | Where `nova.sqlite` and `sessions.sqlite` live. Must be a persistent disk in production (`/var/data` on Render). |
+| `NOVA_MEDIA_MAX_MB` | Total storage allowed for profile pictures/banners (default 2048). Uploads are refused beyond this. |
 | `NOVA_PURGE_DEMO=true` | One-time: deletes any `@nova.local` demo accounts on startup. Remove it afterwards. |
 
 ## Deploy on Render
 `render.yaml` defines the web service, a 1 GB persistent disk and a health check at `/api/health`.
 SQLite needs the disk, which needs a paid instance; the free tier loses all data on every deploy.
+
+## Profile pictures and banners
+Photos (PNG/JPEG/WebP), GIFs (up to 40 MB) and MP4/MOV videos (up to 100 MB) are allowed, and GIFs/videos
+can be up to 10 minutes long. Files are stored on disk under `NOVA_DATA_DIR/media` and served to signed-in users
+at `/media/<id>`. The server checks the real file type and reads the GIF/MP4 length itself; fragmented MP4s
+are rejected because their length can't be read. Small previews (still frames) are used in chat lists and
+messages; the animated version plays on profile views. Media needs a persistent disk, like the database.
 
 ## Security notes
 - Passwords: bcrypt. Sessions: httpOnly, SameSite=Lax, Secure in production, regenerated on login.
