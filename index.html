@@ -99,6 +99,10 @@ button{cursor:pointer;color:inherit}
 .friend-pill{display:flex;align-items:center;gap:9px;padding:8px 4px}
 .friend-pill .avatar{width:34px;height:34px;border-radius:11px}
 .empty-social{padding:28px;text-align:center;color:#71798e;background:#111525;border:1px dashed var(--border);border-radius:16px;font-size:11px}
+.group-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}.group-head .primary{margin-top:6px}
+.danger{background:#3b1220;border:1px solid #7f1d3a;color:#fda4af;border-radius:12px;padding:10px 14px;font-weight:700;cursor:pointer}.danger:hover{background:#4a1628}
+.field select{width:100%;background:#0d1120;border:1px solid var(--border);border-radius:12px;padding:12px;color:#fff;font:inherit}
+.group-meta{margin:8px 0 12px;font-size:12px;color:#8d95aa}.group-actions{display:flex;gap:8px;flex-wrap:wrap}.modal p.note{margin:6px 0 10px;font-size:12px;color:#8d95aa;line-height:1.5}
 </style>
 
 <style>
@@ -136,11 +140,11 @@ button{cursor:pointer;color:inherit}
       <button data-page="profile" title="Profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></button>
       <button data-page="settings" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z"/><path d="m19.4 15 .1.1a1.8 1.8 0 0 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3 1.3v.2a1.8 1.8 0 0 1-3.6 0v-.2a1.8 1.8 0 0 0-3-1.3l-.1.1a1.8 1.8 0 1 1-2.5-2.5l.1-.1a1.8 1.8 0 0 0-1.3-3H3.3a1.8 1.8 0 0 1 0-3.6h.2a1.8 1.8 0 0 0 1.3-3l-.1-.1a1.8 1.8 0 1 1 2.5-2.5l.1.1a1.8 1.8 0 0 0 3-1.3v-.2a1.8 1.8 0 0 1 3.6 0v.2a1.8 1.8 0 0 0 3 1.3l.1-.1a1.8 1.8 0 1 1 2.5 2.5l-.1.1a1.8 1.8 0 0 0 1.3 3h.2a1.8 1.8 0 0 1 0 3.6h-.2a1.8 1.8 0 0 0-1.3 3Z"/></svg></button>
     </nav>
-    <div class="rail-bottom"><button class="avatar" id="railProfile">E</button></div>
+    <div class="rail-bottom"><button class="avatar" id="railProfile">N</button></div>
   </aside>
 
   <aside class="sidebar" id="sidebar">
-    <div class="side-title"><h2>Messages</h2><span id="onlineCount">4 online</span></div>
+    <div class="side-title"><h2>Messages</h2><span id="onlineCount">0 online</span></div>
     <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="chatSearch" placeholder="Search chats..."></div>
     <div class="section-label">Conversations</div>
     <div class="conversations" id="conversationList"></div>
@@ -152,18 +156,18 @@ button{cursor:pointer;color:inherit}
     <section id="messagesPage" class="page active" style="padding:0;overflow:hidden">
       <header class="header">
         <button class="icon-btn mobile-only" id="menuBtn">☰</button>
-        <div class="avatar sm" id="headerAvatar">M</div>
-        <div class="header-info"><div class="header-name" id="headerName">Mika</div><div class="header-sub" id="headerSub">Online now</div></div>
+        <div class="avatar sm" id="headerAvatar">N</div>
+        <div class="header-info"><div class="header-name" id="headerName"></div><div class="header-sub" id="headerSub"></div></div>
         <div class="header-actions"><button class="icon-btn" title="Notifications">♡</button><button class="icon-btn" id="infoBtn" title="Details">i</button></div>
       </header>
       <div class="messages" id="messages"></div>
       <div class="composer">
-        <div class="composer-box"><button class="icon-btn" title="Add">+</button><textarea id="composer" rows="1" placeholder="Message Mika..."></textarea><button class="send" id="sendBtn" title="Send"><svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="m4 4 16 8-16 8 3-8-3-8Z"/><path d="M7 12h13"/></svg></button></div>
+        <div class="composer-box"><button class="icon-btn" title="Add">+</button><textarea id="composer" rows="1" placeholder="Message..."></textarea><button class="send" id="sendBtn" title="Send"><svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="m4 4 16 8-16 8 3-8-3-8Z"/><path d="M7 12h13"/></svg></button></div>
       </div>
     </section>
 
     <section id="groupsPage" class="page">
-      <h1>Groups</h1><div class="page-sub">Find your people, join conversations, and build your own spaces.</div>
+      <div class="group-head"><div><h1>Groups</h1><div class="page-sub">Find your people, join conversations, and build your own spaces.</div></div><button class="primary" id="createGroupBtn">+ Create group</button></div>
       <div class="grid" id="groupsGrid"></div>
     </section>
 
@@ -187,10 +191,9 @@ button{cursor:pointer;color:inherit}
         <h1>Profile</h1><div class="page-sub">Your Nova identity, your way.</div>
         <div class="profile-cover"></div>
         <div class="profile-card">
-          <div class="profile-main"><div class="avatar">E</div><div><h2 class="profile-name" id="profileName">Edwin</h2><div class="profile-handle" id="profileHandle">@edwin</div></div><button class="primary edit" id="editProfile">Edit Profile</button></div>
-          <div class="profile-bio" id="profileBio">just building cool stuff ✦ anime • gaming • music</div>
-          <div class="tags profile-tags" id="profileTags"><span class="tag">Gaming</span><span class="tag">Creator</span><span class="tag">Custom Profile</span></div>
-          <div class="profile-links"><span>✦ novaproject</span><span>↗ portfolio</span></div>
+          <div class="profile-main"><div class="avatar">N</div><div><h2 class="profile-name" id="profileName"></h2><div class="profile-handle" id="profileHandle"></div></div><button class="primary edit" id="editProfile">Edit Profile</button></div>
+          <div class="profile-bio" id="profileBio"></div>
+          <div class="tags profile-tags" id="profileTags"></div>
 <div class="profile-custom-tools">
 <button id="customizeProfile">✦ Customize profile</button>
 <button id="changeAvatar">◎ Change photo</button>
@@ -211,6 +214,9 @@ button{cursor:pointer;color:inherit}
           <div class="setting"><div><h3>Compact mode</h3><p>Use tighter spacing throughout conversations.</p></div><button class="toggle" data-setting="compact"></button></div>
           <div class="setting"><div><h3>Dark appearance</h3><p>Keep Nova in its dark visual theme.</p></div><button class="toggle on" data-setting="dark"></button></div>
         </div>
+        <div class="setting-group"><div class="setting-title">Account</div>
+          <div class="setting"><div><h3>Signed in</h3><p id="accountEmail"></p></div><button class="danger" id="logoutBtn">Log out</button></div>
+        </div>
       </div>
     </section>
   </main>
@@ -227,11 +233,11 @@ button{cursor:pointer;color:inherit}
     <div class="modal-head"><h2>Edit Profile</h2><button class="close" id="closeModal">×</button></div>
     <div class="form">
       <div class="customize-grid">
-        <div class="field"><label>DISPLAY NAME</label><input id="editName" value="Edwin"></div>
-        <div class="field"><label>HANDLE</label><input id="editHandle" value="edwin"></div>
+        <div class="field"><label>DISPLAY NAME</label><input id="editName" maxlength="40"></div>
+        <div class="field"><label>HANDLE</label><input id="editHandle" maxlength="24"></div>
       </div>
-      <div class="field"><label>BIO</label><textarea id="editBio">just building cool stuff ✦ anime • gaming • music</textarea></div>
-      <div class="field"><label>INTERESTS (comma separated)</label><input id="editTags" value="Gaming, Creator, Custom Profile"></div>
+      <div class="field"><label>BIO</label><textarea id="editBio" maxlength="200"></textarea></div>
+      <div class="field"><label>INTERESTS (comma separated)</label><input id="editTags" placeholder="music, gaming, art"></div>
       <div class="field"><label>PROFILE ACCENT</label>
         <div class="color-row" id="profileColors">
           <button class="color-swatch active" data-accent="#8b5cf6" style="background:linear-gradient(135deg,#8b5cf6,#3b82f6)"></button>
@@ -241,7 +247,7 @@ button{cursor:pointer;color:inherit}
           <button class="color-swatch" data-accent="#f97316" style="background:linear-gradient(135deg,#f97316,#ef4444)"></button>
         </div>
       </div>
-      <div class="upload-preview"><div class="avatar" id="avatarPreview">E</div><div class="preview-banner" id="bannerPreview"></div></div>
+      <div class="upload-preview"><div class="avatar" id="avatarPreview">N</div><div class="preview-banner" id="bannerPreview"></div></div>
     </div>
     <div class="modal-actions"><button class="secondary" id="cancelModal">Cancel</button><button class="primary" id="saveProfile">Save changes</button></div>
   </div>
@@ -250,29 +256,12 @@ button{cursor:pointer;color:inherit}
 <script>
 const icons={};
 const users={
-  mika:{name:"Mika",handle:"@mika",initial:"M",online:true,gradient:"linear-gradient(135deg,#f97316,#ec4899)",bio:"anime, art & late-night conversations ✦"},
-  jay:{name:"Jay",handle:"@jay",initial:"J",online:true,gradient:"linear-gradient(135deg,#2563eb,#06b6d4)",bio:"building things and breaking them again."},
-  kai:{name:"Kai",handle:"@kai",initial:"K",online:false,gradient:"linear-gradient(135deg,#10b981,#14b8a6)",bio:"music / games / good vibes"},
-  luna:{name:"Luna",handle:"@luna",initial:"L",online:true,gradient:"linear-gradient(135deg,#a855f7,#ec4899)",bio:"soft chaos ✦"},
-  edwin:{name:"Edwin",handle:"@edwin",initial:"E",online:true,gradient:"linear-gradient(135deg,#7c3aed,#0ea5e9)",bio:"just building cool stuff ✦ anime • gaming • music"}
+  edwin:{name:"You",handle:"@you",initial:"N",online:true,gradient:"linear-gradient(135deg,#7c3aed,#0ea5e9)",bio:""}
 };
-const groups=[
- {id:"anime",name:"Anime Hub",icon:"✦",desc:"Talk seasons, characters, theories and everything anime.",members:284},
- {id:"gaming",name:"Gaming Squad",icon:"⌁",desc:"Game nights, clips, builds and competitive chaos.",members:128},
- {id:"music",name:"Music Room",icon:"♫",desc:"Share what you're listening to and discover new sounds.",members:96},
- {id:"creators",name:"Creators",icon:"✎",desc:"A creative corner for artists, editors and makers.",members:73},
- {id:"late",name:"Late Night",icon:"☾",desc:"For conversations that somehow last until sunrise.",members:61},
- {id:"tech",name:"Tech Lab",icon:"⌘",desc:"Build, experiment, troubleshoot and ship cool stuff.",members:112}
-];
-let conversations=[
- {id:"mika",type:"dm",user:"mika",messages:[["mika","Hey! You finally made Nova? 👀","10:14 PM"],["edwin","Yep 😭 Prototype 2 is alive.","10:15 PM"],["mika","Okay wait, this actually looks so clean.","10:16 PM"],["edwin","I'm trying to make it feel like its own thing.","10:17 PM"]]},
- {id:"jay",type:"dm",user:"jay",messages:[["jay","You still working on that app?","Yesterday"],["edwin","Always. Never escaping the build loop lol","Yesterday"]]},
- {id:"luna",type:"dm",user:"luna",messages:[["luna","Late night Nova testing?","Mon"],["edwin","Obviously.","Mon"]]},
- {id:"kai",type:"dm",user:"kai",messages:[["kai","Send me that playlist when you get a chance.","Sun"]]},
- {id:"anime",type:"group",name:"Anime Hub",messages:[["mika","Anyone watching the new season?","9:42 PM"],["jay","I started it yesterday. No spoilers pls 😭","9:45 PM"],["luna","Too late, I already finished it.","9:48 PM"]]}
-];
-let selected="mika";
-let profile={name:"Edwin",handle:"edwin",bio:"just building cool stuff ✦ anime • gaming • music",tags:["Gaming","Creator","Custom Profile"]};
+const groups=[];
+let conversations=[];
+let selected=null;
+let profile={name:"Nova User",handle:"",bio:"",tags:[]};
 
 function avatarHTML(user,cls="sm"){
  const u=users[user]||users.edwin;
@@ -325,8 +314,8 @@ function renderGroups(){
  document.querySelectorAll(".join").forEach(btn=>btn.onclick=()=>{btn.textContent=btn.textContent==="Joined"?"Join":"Joined";btn.classList.toggle("secondary");btn.classList.toggle("primary");showToast(btn.textContent==="Joined"?"Joined group":"Left group");});
 }
 
-let friends=["mika"];
-let requests=["luna"];
+let friends=[];
+let requests=[];
 let sentRequests=[];
 
 function userCard(id,mode){
@@ -462,12 +451,12 @@ document.getElementById("saveProfile").onclick=()=>{
 const oldUpdate=updateProfileUI;
 updateProfileUI=()=>{oldUpdate();applyProfileVisuals();};
 document.getElementById("userSearch").addEventListener("input",e=>renderSocial(e.target.value));
-renderConversations();selectConversation("mika");renderGroups();renderSocial();updateProfileUI();renderRight();
+updateProfileUI();
 
 </script>
 <script>
-/* Nova client: talks to the server API and WebSocket. */
-(function(){
+/* NOVA FULL STACK CLIENT — relational API + realtime WebSocket layer */
+(()=>{
   function setAuthMode(mode){
     const login=mode==='login';document.getElementById('loginTab').classList.toggle('active',login);document.getElementById('signupTab').classList.toggle('active',!login);
     document.getElementById('authNameWrap').style.display=login?'none':'';document.getElementById('authHandleWrap').style.display=login?'none':'';
@@ -475,118 +464,6 @@ renderConversations();selectConversation("mika");renderGroups();renderSocial();u
     document.getElementById('authPassword').autocomplete=login?'current-password':'new-password';
   }
   document.getElementById('loginTab').onclick=()=>setAuthMode('login');document.getElementById('signupTab').onclick=()=>setAuthMode('signup');
-  const api=async(path,options={})=>{
-    const r=await fetch(path,{credentials:'same-origin',headers:{'Content-Type':'application/json',...(options.headers||{})},...options});
-    const data=await r.json().catch(()=>({}));
-    if(!r.ok) throw new Error(data.error||'Nova server request failed.');
-    return data;
-  };
-  let serverUser=null;
-  let syncing=false;
-  let saveTimer=null;
-
-  function applyState(state){
-    if(!state)return;
-    profile=JSON.parse(JSON.stringify(state.profile||profile));
-    profileAccent=profile.accent||'#8b5cf6'; profileAvatar=profile.avatar||null; profileBanner=profile.banner||null;
-    conversations=JSON.parse(JSON.stringify(state.conversations||[]));
-    friends=JSON.parse(JSON.stringify(state.friends||[]));
-    requests=JSON.parse(JSON.stringify(state.requests||[]));
-    sentRequests=JSON.parse(JSON.stringify(state.sentRequests||[]));
-    window.novaServerSettings=state.settings||{}; window.novaJoinedGroups=JSON.parse(JSON.stringify(state.joinedGroups||[]));
-    Object.entries(window.novaServerSettings).forEach(([k,v])=>document.querySelectorAll('.toggle[data-setting="'+k+'"]').forEach(t=>t.classList.toggle('on',!!v)));
-    if(state.lastConversation) selected=state.lastConversation;
-  }
-  function collectState(){
-    const settings={}; document.querySelectorAll('.toggle').forEach(t=>settings[t.dataset.setting]=t.classList.contains('on'));
-    return {profile,conversations,friends,requests,sentRequests,settings,joinedGroups:window.novaJoinedGroups||[],lastConversation:selected||''};
-  }
-  async function persistServer(immediate=false){
-    if(!serverUser || syncing)return;
-    clearTimeout(saveTimer);
-    const run=async()=>{try{await api('/api/state',{method:'PUT',body:JSON.stringify(collectState())});}catch(e){showToast(e.message);}};
-    if(immediate) await run(); else saveTimer=setTimeout(run,180);
-  }
-  function refreshUI(){
-    users[serverUser.id]={...(users[serverUser.id]||{}),name:profile.name,handle:'@'+profile.handle,initial:(profile.name||'N')[0].toUpperCase()};
-    applyProfileVisuals(); updateProfileUI(); renderConversations(); renderGroups(); renderSocial(); renderRight();
-    if(selected && conversations.some(c=>c.id===selected)) selectConversation(selected); else if(conversations[0]) selectConversation(conversations[0].id);
-  }
-  function showLoggedIn(){
-    document.getElementById('authOverlay')?.classList.add('hidden');
-    refreshUI();
-  }
-  function showLoggedOut(){
-    serverUser=null; document.getElementById('authOverlay')?.classList.remove('hidden');
-    document.getElementById('authEmail').value=''; document.getElementById('authPassword').value='';
-    document.getElementById('authError').textContent='';
-  }
-
-  async function loginServer(email,password){
-    try{const d=await api('/api/auth/login',{method:'POST',body:JSON.stringify({email,password})});serverUser=d.user;applyState(d.state);showLoggedIn();showToast('Welcome back to Nova');}
-    catch(e){document.getElementById('authError').textContent=e.message;}
-  }
-  async function signupServer(name,email,password,handle){
-    try{const d=await api('/api/auth/signup',{method:'POST',body:JSON.stringify({name,email,password,handle})});serverUser=d.user;applyState(d.state);showLoggedIn();showToast('Welcome to Nova');}
-    catch(e){document.getElementById('authError').textContent=e.message;}
-  }
-  async function logoutServer(){await persistServer(true);try{await api('/api/auth/logout',{method:'POST'});}catch(e){}showLoggedOut();}
-
-  /* Auth is now handled by the server, not localStorage. */
-  document.getElementById('authForm').onsubmit=async e=>{
-    e.preventDefault();
-    const mode=e.currentTarget.dataset.mode||'login';
-    document.getElementById('authError').textContent='';
-    if(mode==='login') await loginServer(document.getElementById('authEmail').value,document.getElementById('authPassword').value);
-    else await signupServer(document.getElementById('authName').value,document.getElementById('authEmail').value,document.getElementById('authPassword').value,document.getElementById('authHandle').value);
-  };
-
-  window.send=async function(){
-    const input=document.getElementById('composer'),text=input.value.trim();if(!text)return;
-    const c=conversations.find(x=>x.id===selected);if(!c)return;
-    c.messages=c.messages||[]; c.messages.push([serverUser.id,text,new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})]);
-    input.value='';input.style.height='40px';renderMessages();renderConversations(document.getElementById('chatSearch')?.value||'');await persistServer();
-  };
-  window.sendFriendRequest=async id=>{if(!sentRequests.includes(id))sentRequests.push(id);await persistServer();renderSocial(document.getElementById('userSearch')?.value||'');showToast(`Friend request sent to ${users[id]?.name||id}`)};
-  window.acceptRequest=async id=>{requests=requests.filter(x=>x!==id);if(!friends.includes(id))friends.push(id);await persistServer();renderSocial(document.getElementById('userSearch')?.value||'');showToast(`${users[id]?.name||id} is now your friend`)};
-  window.declineRequest=async id=>{requests=requests.filter(x=>x!==id);await persistServer();renderSocial(document.getElementById('userSearch')?.value||'');showToast('Request declined')};
-  window.openDM=async id=>{if(!conversations.some(c=>c.id===id))conversations.push({id,type:'dm',user:id,messages:[[id,'Hey! You can message me here on Nova. 👋','Now']]});await persistServer(true);selectConversation(id)};
-
-  document.getElementById('saveProfile').onclick=async()=>{
-    profile={name:document.getElementById('editName').value.trim()||'Nova User',handle:document.getElementById('editHandle').value.trim().replace(/^@/,'')||'novauser',bio:document.getElementById('editBio').value.trim(),tags:document.getElementById('editTags').value.split(',').map(x=>x.trim()).filter(Boolean),accent:profileAccent,avatar:profileAvatar,banner:profileBanner};
-    await persistServer(true); updateProfileUI();applyProfileVisuals();document.getElementById('modalBack').classList.remove('open');showToast('Profile saved');
-  };
-  document.getElementById('avatarFile').onchange=e=>fileToDataURL(e.target.files[0],async data=>{profileAvatar=data;profile.avatar=data;await persistServer(true);applyProfileVisuals();showToast('Profile photo saved')});
-  document.getElementById('bannerFile').onchange=e=>fileToDataURL(e.target.files[0],async data=>{profileBanner=data;profile.banner=data;await persistServer(true);applyProfileVisuals();showToast('Profile banner saved')});
-  document.querySelectorAll('.color-swatch').forEach(s=>s.onclick=async()=>{document.querySelectorAll('.color-swatch').forEach(x=>x.classList.remove('active'));s.classList.add('active');profileAccent=s.dataset.accent;profile.accent=profileAccent;await persistServer();applyProfileVisuals();document.getElementById('bannerPreview').style.background=`linear-gradient(135deg,${profileAccent},#154c72)`});
-  document.querySelectorAll('.toggle').forEach(t=>t.onclick=async()=>{t.classList.toggle('on');await persistServer();showToast(`${t.dataset.setting} ${t.classList.contains('on')?'enabled':'disabled'}`)});
-
-  window.renderGroups=function(){
-    const joined=window.novaJoinedGroups||[];
-    document.getElementById('groupsGrid').innerHTML=groups.map(g=>{const isJoined=joined.includes(g.id);return `<div class="card"><div class="group-icon">${g.icon}</div><h3>${g.name}</h3><p>${g.desc}</p><div class="card-foot"><span class="members">${g.members+(isJoined?1:0)} members</span><button class="${isJoined?'secondary':'primary'} join" data-group="${g.id}">${isJoined?'Joined':'Join'}</button></div></div>`}).join('');
-    document.querySelectorAll('.join').forEach(btn=>btn.onclick=async()=>{const id=btn.dataset.group;const set=new Set(window.novaJoinedGroups||[]);set.has(id)?set.delete(id):set.add(id);window.novaJoinedGroups=[...set];await persistServer(true);renderGroups();showToast(set.has(id)?'Joined group':'Left group')});
-  };
-
-  const originalSelect=window.selectConversation;
-  window.selectConversation=function(id){originalSelect(id);selected=id;persistServer();};
-
-  document.addEventListener('click',e=>{if(e.target.closest('#logoutBtn')||e.target.closest('#accountChip')||e.target.closest('.logout-mini'))logoutServer();});
-
-  (async function bootServer(){
-    try{
-      const me=await api('/api/auth/me');
-      if(!me.authenticated){showLoggedOut();return;}
-      serverUser=me.user;
-      const all=await api('/api/users');
-      all.forEach(u=>{users[u.id]={...(users[u.id]||{}),...u,name:u.name,handle:u.handle,initial:(u.name||'N')[0].toUpperCase()};});
-      applyState(me.state); showLoggedIn();
-    }catch(e){document.getElementById('authError').textContent='Nova server is unavailable. Start the backend and refresh.';showLoggedOut();}
-  })();
-})();
-</script>
-<script>
-/* NOVA FULL STACK CLIENT — relational API + realtime WebSocket layer */
-(()=>{
   const api=async(path,opt={})=>{const r=await fetch(path,{credentials:'same-origin',headers:{'Content-Type':'application/json',...(opt.headers||{})},...opt});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Nova request failed');return d};
   let me=null, ws=null, requestRows=[];
   const state={users:{},conversations:[],groups:[],profile:null,friends:[],requests:[],sentRequests:[],joinedGroups:[],settings:{}};
@@ -605,20 +482,91 @@ renderConversations();selectConversation("mika");renderGroups();renderSocial();u
   const esc=escapeHTML;
   const fmtT=t=>/^\d{4}-\d\d-\d\d/.test(String(t))?new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):(t||'');
   function avatarFor(id,cls='sm'){const u=user(id);const av=u.avatar&&SAFE_IMG.test(u.avatar)?u.avatar:null;return `<div class="avatar ${cls}" style="background:${av?`url('${av}') center/cover`:'linear-gradient(135deg,#7c3aed,#0ea5e9)'};position:relative">${av?'':esc(u.initial||u.name?.[0]||'N')}${u.online&&cls!=='lg'?'<i class="status-dot"></i>':''}</div>`}
-  function renderAll(){const keepPage=document.querySelector('.page.active')?.id;renderConversations(document.getElementById('chatSearch')?.value||'');renderGroups();renderSocial(document.getElementById('userSearch')?.value||'');updateProfileUI();applyProfileVisuals();if(selected && state.conversations.some(c=>c.id===selected)) selectConversation(selected);else if(state.conversations[0]) selectConversation(state.conversations[0].id);
+  function showEmptyChat(){
+    selected=null;const q=id=>document.getElementById(id);
+    q('headerAvatar').textContent='✦';q('headerAvatar').style.background='linear-gradient(135deg,#6d42d8,#1e9bc7)';
+    q('headerName').textContent='Welcome to Nova';q('headerSub').textContent='No conversations yet';
+    q('messages').innerHTML='<div class="empty-social" style="margin:40px auto;max-width:420px;text-align:center">No conversations yet.<br>Add a friend or join a group to start chatting.</div>';
+    q('composer').placeholder='Select a conversation to start typing';q('composer').disabled=true;
+    q('rightTitle').textContent='About';q('rightContent').innerHTML='';
+  }
+  function renderAll(){const keepPage=document.querySelector('.page.active')?.id;renderConversations(document.getElementById('chatSearch')?.value||'');renderGroups();renderSocial(document.getElementById('userSearch')?.value||'');updateProfileUI();applyProfileVisuals();if(selected && state.conversations.some(c=>c.id===selected)) selectConversation(selected);else if(state.conversations[0]) selectConversation(state.conversations[0].id);else showEmptyChat();
+    const ae=document.getElementById('accountEmail');if(ae)ae.textContent=me?.email||'';
+    document.querySelectorAll('.toggle').forEach(t=>{const k=t.dataset.setting,v=state.settings[k];t.classList.toggle('on',k==='compact'?!!v:v!==false)});
     if(keepPage&&keepPage!=='messagesPage'){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===keepPage));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page+'Page'===keepPage));}}
   window.renderConversations=function(filter=''){
     conversations=state.conversations;
+    const oc=document.getElementById('onlineCount');if(oc)oc.textContent=`${Object.values(state.users).filter(u=>u.online).length} online`;
     const q=filter.toLowerCase();
     const dms=state.conversations.filter(c=>c.type==='dm'&&((user(c.user).name+' '+user(c.user).handle).toLowerCase().includes(q)));
     document.getElementById('conversationList').innerHTML=dms.map(c=>{const u=user(c.user),last=c.messages.at(-1);return `<div class="conv ${selected===c.id?'active':''}" data-conv="${c.id}">${avatarFor(c.user)}<div class="conv-info"><div class="conv-top"><span class="conv-name">${esc(u.name)}</span><span class="time">${esc(fmtT(last?.[2]))}</span></div><div class="preview">${escapeHTML(last?.[1]||'')}</div></div></div>`}).join('');
     document.getElementById('groupList').innerHTML=state.conversations.filter(c=>c.type==='group').map(c=>{const g=state.groups.find(x=>x.id===c.id)||groups.find(x=>x.id===c.id),last=c.messages.at(-1);return `<div class="conv ${selected===c.id?'active':''}" data-conv="${c.id}"><div class="avatar sm" style="background:linear-gradient(135deg,#6d42d8,#1e9bc7)">${g?.icon||'✦'}</div><div class="conv-info"><div class="conv-top"><span class="conv-name">${esc(g?.name||c.name||c.id)}</span><span class="time">${esc(fmtT(last?.[2]))}</span></div><div class="preview">${escapeHTML(last?.[1]||'')}</div></div></div>`}).join('');
     document.querySelectorAll('[data-conv]').forEach(x=>x.onclick=()=>selectConversation(x.dataset.conv));
   };
-  window.selectConversation=function(id){selected=id;const c=state.conversations.find(x=>x.id===id);if(!c)return;document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));document.getElementById('messagesPage').classList.add('active');document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page==='messages'));const g=state.groups.find(x=>x.id===id),u=c.type==='dm'?user(c.user):null;document.getElementById('headerAvatar').textContent=c.type==='group'?(g?.icon||'✦'):(u?.initial||'N');document.getElementById('headerAvatar').style.background=c.type==='group'?'linear-gradient(135deg,#6d42d8,#1e9bc7)':(u?.gradient||'linear-gradient(135deg,#7c3aed,#0ea5e9)');document.getElementById('headerName').textContent=c.type==='group'?(g?.name||c.name):u.name;document.getElementById('headerSub').textContent=c.type==='group'?`${g?.members||0} members · active now`:(u.online?'Online now':'Last seen recently');document.getElementById('composer').placeholder=`Message ${c.type==='group'?(g?.name||c.name):u.name}...`;renderMessages();renderConversations(document.getElementById('chatSearch')?.value||'');renderRight();document.getElementById('sidebar').classList.remove('open');};
+  window.selectConversation=function(id){selected=id;const c=state.conversations.find(x=>x.id===id);if(!c)return;document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));document.getElementById('messagesPage').classList.add('active');document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page==='messages'));const g=state.groups.find(x=>x.id===id),u=c.type==='dm'?user(c.user):null;document.getElementById('headerAvatar').textContent=c.type==='group'?(g?.icon||'✦'):(u?.initial||'N');document.getElementById('headerAvatar').style.background=c.type==='group'?'linear-gradient(135deg,#6d42d8,#1e9bc7)':(u?.gradient||'linear-gradient(135deg,#7c3aed,#0ea5e9)');document.getElementById('headerName').textContent=c.type==='group'?(g?.name||c.name):u.name;document.getElementById('headerSub').textContent=c.type==='group'?`${g?.members||0} member${g?.members===1?'':'s'}`:(u.online?'Online now':'Last seen recently');document.getElementById('composer').placeholder=`Message ${c.type==='group'?(g?.name||c.name):u.name}...`;document.getElementById('composer').disabled=false;renderMessages();renderConversations(document.getElementById('chatSearch')?.value||'');renderRight();document.getElementById('sidebar').classList.remove('open');};
   window.renderMessages=function(){const c=state.conversations.find(x=>x.id===selected);if(!c)return;document.getElementById('messages').innerHTML='<div class="day">Today</div>'+c.messages.map(m=>{const u=user(m[0]),mine=m[0]===me.id;return `<div class="message ${mine?'mine':''}">${avatarFor(m[0])}<div class="bubble-wrap"><div class="meta"><strong>${esc(u.name)}</strong><span>${esc(fmtT(m[2]))}</span></div><div class="bubble">${escapeHTML(m[1])}</div></div></div>`}).join('');document.getElementById('messages').scrollTop=document.getElementById('messages').scrollHeight;};
-  window.renderRight=function(){const c=state.conversations.find(x=>x.id===selected);if(!c)return;const title=document.getElementById('rightTitle'),content=document.getElementById('rightContent');if(c.type==='group'){const g=state.groups.find(x=>x.id===c.id);title.textContent='Group';content.innerHTML=`<div class="profile-mini"><div class="banner-mini"></div><div class="avatar" style="background:linear-gradient(135deg,#6d42d8,#1e9bc7);margin:auto;position:relative">${g?.icon||'✦'}</div><h3>${esc(g?.name||c.name)}</h3><div class="handle">${g?.members||0} members</div><div class="bio">${esc(g?.desc||'')}</div><div class="tags"><span class="tag">Community</span><span class="tag">Public</span></div></div>`}else{const u=user(c.user);title.textContent='About';content.innerHTML=`<div class="profile-mini"><div class="banner-mini"></div>${avatarFor(c.user,'lg')}<h3>${esc(u.name)}</h3><div class="handle">${esc(u.handle)}</div><div class="bio">${esc(u.bio||'')}</div><div class="tags"><span class="tag">${state.friends.includes(c.user)?'Friend':'Nova member'}</span><span class="tag">${u.online?'Online':'Offline'}</span></div></div>`}};
-  window.renderGroups=function(){document.getElementById('groupsGrid').innerHTML=state.groups.map(g=>{const joined=state.joinedGroups.includes(g.id);return `<div class="card"><div class="group-icon">${g.icon}</div><h3>${esc(g.name)}</h3><p>${esc(g.desc)}</p><div class="card-foot"><span class="members">${g.members} members</span><button class="${joined?'secondary':'primary'} join" data-group="${g.id}">${joined?'Joined':'Join'}</button></div></div>`}).join('');document.querySelectorAll('.join').forEach(b=>b.onclick=async()=>{const gid=b.dataset.group;const joined=state.joinedGroups.includes(gid);try{await api(`/api/groups/${gid}/join`,{method:joined?'DELETE':'POST'});await reload();showToast(joined?'Left group':'Joined group')}catch(e){showToast(e.message)}})};
+  window.renderRight=function(){const c=state.conversations.find(x=>x.id===selected);if(!c)return;const title=document.getElementById('rightTitle'),content=document.getElementById('rightContent');if(c.type==='group'){const g=state.groups.find(x=>x.id===c.id);title.textContent='Group';content.innerHTML=`<div class="profile-mini"><div class="banner-mini"></div><div class="avatar" style="background:linear-gradient(135deg,#6d42d8,#1e9bc7);margin:auto;position:relative">${g?.icon||'✦'}</div><h3>${esc(g?.name||c.name)}</h3><div class="handle">${g?.members||0} members</div><div class="bio">${esc(g?.desc||'')}</div><div class="tags"><span class="tag">Owner: ${esc(user(g?.ownerId).name)}</span><span class="tag">Public</span></div></div>`}else{const u=user(c.user);title.textContent='About';content.innerHTML=`<div class="profile-mini"><div class="banner-mini"></div>${avatarFor(c.user,'lg')}<h3>${esc(u.name)}</h3><div class="handle">${esc(u.handle)}</div><div class="bio">${esc(u.bio||'')}</div><div class="tags"><span class="tag">${state.friends.includes(c.user)?'Friend':'Nova member'}</span><span class="tag">${u.online?'Online':'Offline'}</span></div></div>`}};
+  function openGroupModal(html,onMount){
+    let b=document.getElementById('groupModal');
+    if(!b){b=document.createElement('div');b.className='modal-back';b.id='groupModal';b.innerHTML='<div class="modal" id="groupModalBody"></div>';document.body.appendChild(b);b.addEventListener('click',e=>{if(e.target===b)closeGroupModal()})}
+    b.querySelector('#groupModalBody').innerHTML=html;b.classList.add('open');
+    b.querySelectorAll('[data-x]').forEach(x=>x.onclick=closeGroupModal);
+    if(onMount)onMount(b);
+  }
+  function closeGroupModal(){document.getElementById('groupModal')?.classList.remove('open')}
+  function showCreateGroup(){
+    openGroupModal(`<div class="modal-head"><h2>Create a group</h2><button class="close" data-x>×</button></div>
+      <div class="form">
+        <div class="field"><label>GROUP NAME</label><input id="gName" maxlength="40" placeholder="e.g. Movie Night" autocomplete="off"></div>
+        <div class="field"><label>DESCRIPTION</label><textarea id="gDesc" maxlength="140" placeholder="What is this group about?"></textarea></div>
+        <div class="field"><label>ICON (one emoji or symbol)</label><input id="gIcon" maxlength="4" placeholder="✦" autocomplete="off"></div>
+        <p class="note">Anyone on Nova can find and join your group. You'll be the owner: only you can delete it or hand it to someone else.</p>
+      </div>
+      <div class="modal-actions"><button class="secondary" data-x>Cancel</button><button class="primary" id="gCreate">Create group</button></div>`,b=>{
+      const name=b.querySelector('#gName');name.focus();
+      b.querySelector('#gCreate').onclick=async ev=>{
+        const btn=ev.currentTarget;btn.disabled=true;
+        try{await api('/api/groups',{method:'POST',body:JSON.stringify({name:name.value,desc:b.querySelector('#gDesc').value,icon:b.querySelector('#gIcon').value})});closeGroupModal();await reload();showToast('Group created')}
+        catch(e){showToast(e.message)}finally{btn.disabled=false}
+      };
+    });
+  }
+  async function showManageGroup(gid){
+    const g=state.groups.find(x=>x.id===gid);if(!g)return;
+    let info;try{info=await api(`/api/groups/${encodeURIComponent(gid)}/members`)}catch(e){return showToast(e.message)}
+    const others=info.members.filter(m=>m.id!==me.id);
+    openGroupModal(`<div class="modal-head"><h2>Manage ${esc(g.name)}</h2><button class="close" data-x>×</button></div>
+      <div class="form">
+        <div class="field"><label>TRANSFER OWNERSHIP</label>${others.length?`<select id="gOwner">${others.map(m=>`<option value="${esc(m.id)}">${esc(m.name)} (${esc(m.handle)})</option>`).join('')}</select><p class="note">The new owner will be able to delete the group or transfer it again. You'll stay a member.</p><button class="secondary" id="gTransfer">Transfer group</button>`:`<p class="note">Nobody else has joined yet. Once someone joins, you can hand the group over to them.</p>`}</div>
+        <div class="field"><label>DELETE GROUP</label><p class="note">Permanently deletes the group and all of its messages for everyone. This can't be undone.</p><button class="danger" id="gDelete">Delete group</button></div>
+      </div>
+      <div class="modal-actions"><button class="secondary" data-x>Close</button></div>`,b=>{
+      const t=b.querySelector('#gTransfer');
+      if(t)t.onclick=async()=>{
+        const sel=b.querySelector('#gOwner'),name=sel.options[sel.selectedIndex].text;
+        if(!confirm(`Make ${name} the owner of "${g.name}"? You will no longer be able to delete or manage it.`))return;
+        try{await api(`/api/groups/${encodeURIComponent(gid)}/transfer`,{method:'POST',body:JSON.stringify({userId:sel.value})});closeGroupModal();await reload();showToast('Group transferred')}catch(e){showToast(e.message)}
+      };
+      b.querySelector('#gDelete').onclick=async()=>{
+        if(!confirm(`Delete "${g.name}" and all of its messages? This can't be undone.`))return;
+        try{await api(`/api/groups/${encodeURIComponent(gid)}`,{method:'DELETE'});closeGroupModal();await reload();showToast('Group deleted')}catch(e){showToast(e.message)}
+      };
+    });
+  }
+  window.renderGroups=function(){
+    const grid=document.getElementById('groupsGrid');
+    grid.innerHTML=state.groups.length?state.groups.map(g=>{
+      const joined=state.joinedGroups.includes(g.id),owner=g.ownerId===me?.id;
+      return `<div class="card"><div class="group-icon">${esc(g.icon)}</div><h3>${esc(g.name)}</h3><p>${esc(g.desc)||'No description yet.'}</p><div class="group-meta">${owner?'You own this group':'Created by '+esc(user(g.ownerId).name)} · ${g.members} member${g.members===1?'':'s'}</div><div class="group-actions">${joined?`<button class="secondary" data-open="${esc(g.id)}">Open chat</button>`:''}${owner?`<button class="secondary" data-manage="${esc(g.id)}">Manage</button>`:joined?`<button class="secondary" data-leave="${esc(g.id)}">Leave</button>`:`<button class="primary" data-join="${esc(g.id)}">Join</button>`}</div></div>`;
+    }).join(''):'<div class="empty-social">No groups yet. Create the first one!</div>';
+    grid.querySelectorAll('[data-join],[data-leave]').forEach(b=>b.onclick=async()=>{
+      const join=!!b.dataset.join,gid=b.dataset.join||b.dataset.leave;
+      try{await api(`/api/groups/${encodeURIComponent(gid)}/join`,{method:join?'POST':'DELETE'});await reload();showToast(join?'Joined group':'Left group')}catch(e){showToast(e.message)}
+    });
+    grid.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>selectConversation(b.dataset.open));
+    grid.querySelectorAll('[data-manage]').forEach(b=>b.onclick=()=>showManageGroup(b.dataset.manage));
+  };
+  document.getElementById('createGroupBtn').onclick=showCreateGroup;
   window.renderSocial=function(filter=''){const q=filter.toLowerCase().replace(/^@/,'');const people=Object.keys(state.users).filter(id=>id!==me.id&&(state.users[id].name.toLowerCase().includes(q)||state.users[id].handle.toLowerCase().includes(q)));const req=document.getElementById('requests');req.innerHTML=state.requests.map(id=>{const u=user(id);const rr=requestRows.find(x=>x.from_user===id);return `<div class="request">${avatarFor(id)}<div class="request-info"><b>${esc(u.name)}</b><span>${esc(u.handle)} wants to be your friend</span></div><div class="request-actions"><button class="accept" onclick="acceptRequest('${rr?.id||id}')">Accept</button><button class="decline" onclick="declineRequest('${rr?.id||id}')">Decline</button></div></div>`}).join('')||'<div class="empty-social">No pending friend requests.</div>';document.getElementById('friendsGrid').innerHTML=state.friends.map(id=>`<div class="user-card">${avatarFor(id,'lg')}<div class="user-card-info"><h3>${esc(user(id).name)}</h3><p>${esc(user(id).handle)} · ${esc(user(id).bio||'')}</p></div><div class="user-actions"><button class="secondary" onclick="openDM('${id}')">Message</button></div></div>`).join('')||'<div class="empty-social">Your friend list is empty.</div>';const discover=people.filter(id=>!state.friends.includes(id)&&!state.requests.includes(id));document.getElementById('discoverGrid').innerHTML=discover.map(id=>{const sent=state.sentRequests.includes(id);return `<div class="user-card">${avatarFor(id,'lg')}<div class="user-card-info"><h3>${esc(user(id).name)}</h3><p>${esc(user(id).handle)} · ${esc(user(id).bio||'')}</p></div><div class="user-actions">${sent?'<span class="friend-status">Request sent</span>':`<button class="primary" onclick="sendFriendRequest('${id}')">Add friend</button>`}</div></div>`}).join('')||'<div class="empty-social">No people found.</div>'};
   window.sendFriendRequest=async id=>{try{await api('/api/friends/request',{method:'POST',body:JSON.stringify({userId:id})});state.sentRequests.push(id);renderSocial(document.getElementById('userSearch').value);showToast(`Friend request sent to ${esc(user(id).name)}`)}catch(e){showToast(e.message)}};
   window.acceptRequest=async rid=>{try{await api(`/api/friends/request/${rid}/accept`,{method:'POST'});await reload();showToast('Friend request accepted')}catch(e){showToast(e.message)}};
@@ -634,7 +582,7 @@ renderConversations();selectConversation("mika");renderGroups();renderSocial();u
   async function loadRequests(){requestRows=await api('/api/friends/requests').then(x=>x.requests||[]).catch(()=>[])}
   async function reload(){const d=await api('/api/bootstrap');hydrate(d);await loadRequests();renderAll();}
   let audioCtx=null;function beep(){try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type='sine';o.frequency.value=880;g.gain.setValueAtTime(0.0001,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(0.08,audioCtx.currentTime+0.01);g.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+0.18);o.connect(g).connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+0.2)}catch{}}
-  function connectRealtime(){if(ws)try{ws.close()}catch{};const proto=location.protocol==='https:'?'wss':'ws';ws=new WebSocket(`${proto}://${location.host}/ws`);ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==='message'){const cid=m.conversationId.startsWith('group_')?m.conversationId.replace('group_',''):m.conversationId.replace(`dm_${[me.id,m.message.senderId].sort().join('__')}`,'');const c=state.conversations.find(x=>x.id===cid||conversationKey(x.id,x.type)===m.conversationId);if(c&&m.message.senderId!==me.id){c.messages.push([m.message.senderId,m.message.body,new Date(m.message.createdAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})]);renderMessages();renderConversations(document.getElementById('chatSearch').value);if(state.settings.sounds!==false)beep()}else if(!c&&m.message.senderId!==me.id){reload()}}else if(m.type==='presence'){Object.values(state.users).forEach(u=>u.online=m.online.includes(u.id));renderConversations();renderSocial();if(selected)renderRight()}else if(m.type==='friend_request'||m.type==='friend_request_accepted'){reload()}}catch{}};ws.onclose=()=>setTimeout(()=>{if(me)connectRealtime()},2500)}
+  function connectRealtime(){if(ws)try{ws.close()}catch{};const proto=location.protocol==='https:'?'wss':'ws';ws=new WebSocket(`${proto}://${location.host}/ws`);ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==='message'){const cid=m.conversationId.startsWith('group_')?m.conversationId.replace('group_',''):m.conversationId.replace(`dm_${[me.id,m.message.senderId].sort().join('__')}`,'');const c=state.conversations.find(x=>x.id===cid||conversationKey(x.id,x.type)===m.conversationId);if(c&&m.message.senderId!==me.id){c.messages.push([m.message.senderId,m.message.body,new Date(m.message.createdAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})]);renderMessages();renderConversations(document.getElementById('chatSearch').value);if(state.settings.sounds!==false)beep()}else if(!c&&m.message.senderId!==me.id){reload()}}else if(m.type==='presence'){Object.values(state.users).forEach(u=>u.online=m.online.includes(u.id));renderConversations();renderSocial();if(selected)renderRight()}else if(m.type==='friend_request'||m.type==='friend_request_accepted'||m.type==='groups_changed'){reload()}}catch{}};ws.onclose=()=>setTimeout(()=>{if(me)connectRealtime()},2500)}
   async function login(email,password){try{const d=await api('/api/auth/login',{method:'POST',body:JSON.stringify({email,password})});me=d.user;await reload();document.getElementById('authOverlay').classList.add('hidden');connectRealtime();showToast('Welcome back to Nova')}catch(e){document.getElementById('authError').textContent=e.message}}
   async function signup(name,email,password,handle){try{const d=await api('/api/auth/signup',{method:'POST',body:JSON.stringify({name,email,password,handle})});me=d.user;await reload();document.getElementById('authOverlay').classList.add('hidden');connectRealtime();showToast('Welcome to Nova')}catch(e){document.getElementById('authError').textContent=e.message}}
   document.getElementById('authForm').onsubmit=async e=>{e.preventDefault();document.getElementById('authError').textContent='';const mode=e.currentTarget.dataset.mode||'login';if(mode==='login')return login(document.getElementById('authEmail').value,document.getElementById('authPassword').value);return signup(document.getElementById('authName').value,document.getElementById('authEmail').value,document.getElementById('authPassword').value,document.getElementById('authHandle').value)};

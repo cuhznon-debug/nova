@@ -82,7 +82,7 @@ function cleanProfile(current, input = {}) {
   if ('handle' in input) p.handle = cleanHandle(input.handle) || current.handle;
   return p;
 }
-const SETTING_KEYS = ['online', 'sounds', 'compact', 'dark'];
+const SETTING_KEYS = ['notifications', 'online', 'sounds', 'compact', 'dark'];
 const cleanSettings = (current, input = {}) => {
   const s = { ...current };
   for (const k of SETTING_KEYS) if (k in input) s[k] = !!input[k];
@@ -97,21 +97,6 @@ const sessionMiddleware = session({
 });
 app.use(sessionMiddleware);
 
-const GROUPS = [
-  {id:'anime',name:'Anime Hub',icon:'✦',desc:'Talk seasons, characters, theories and everything anime.',members:284},
-  {id:'gaming',name:'Gaming Squad',icon:'⌁',desc:'Game nights, clips, builds and competitive chaos.',members:128},
-  {id:'music',name:'Music Room',icon:'♫',desc:'Share what you’re listening to and discover new sounds.',members:96},
-  {id:'creators',name:'Creators',icon:'✎',desc:'A creative corner for artists, editors and makers.',members:73},
-  {id:'late',name:'Late Night',icon:'☾',desc:'For conversations that somehow last until sunrise.',members:61},
-  {id:'tech',name:'Tech Lab',icon:'⌘',desc:'Build, experiment, troubleshoot and ship cool stuff.',members:112}
-];
-const PROFILES = {
-  edwin:{name:'Edwin',handle:'edwin',bio:'just building cool stuff ✦ anime • gaming • music',tags:['Gaming','Creator','Custom Profile'],accent:'#8b5cf6',avatar:null,banner:null},
-  mika:{name:'Mika',handle:'mika',bio:'anime, art & late-night conversations ✦',tags:['Anime','Artist'],accent:'#f97316',avatar:null,banner:null},
-  jay:{name:'Jay',handle:'jay',bio:'building things and breaking them again.',tags:['Developer','Creator'],accent:'#3b82f6',avatar:null,banner:null},
-  kai:{name:'Kai',handle:'kai',bio:'music / games / good vibes',tags:['Music','Gaming'],accent:'#10b981',avatar:null,banner:null},
-  luna:{name:'Luna',handle:'luna',bio:'soft chaos ✦',tags:['Music','Anime'],accent:'#a855f7',avatar:null,banner:null}
-};
 
 // Real relational data replaces the old single JSON blob. Profile/settings JSON remains intentionally flexible.
 db.exec(`
@@ -142,8 +127,18 @@ CREATE TABLE IF NOT EXISTS group_members (
   group_id TEXT NOT NULL, user_id TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY(group_id,user_id), FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS chat_groups (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, icon TEXT NOT NULL DEFAULT '✦', description TEXT NOT NULL DEFAULT '',
+  owner_id TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY(owner_id) REFERENCES users(id) ON DELETE CASCADE
+);
 CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id,created_at);
 CREATE INDEX IF NOT EXISTS idx_requests_to ON friend_requests(to_user,status);
+`);
+// The old built-in demo groups (anime, gaming, ...) no longer exist: remove their chats and memberships.
+db.exec(`
+DELETE FROM conversations WHERE type='group' AND group_id NOT IN (SELECT id FROM chat_groups);
+DELETE FROM group_members WHERE group_id NOT IN (SELECT id FROM chat_groups);
 `);
 try { db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_handle ON users(json_extract(profile_json,'$.handle'))"); }
 catch (e) { console.warn('Could not create unique handle index (duplicate handles exist?):', e.message); }
@@ -152,47 +147,13 @@ const nowTime = () => new Date().toLocaleTimeString([], {hour:'numeric', minute:
 const id = prefix => `${prefix}_${crypto.randomUUID().replaceAll('-','').slice(0,20)}`;
 const pairId = (a,b) => [a,b].sort().join('__');
 const defaultSettings = () => ({online:true,sounds:true,compact:false,dark:true});
-const defaultProfile = key => PROFILES[key] || {name:'Nova User',handle:key,bio:'New to Nova ✦',tags:['New here'],accent:'#8b5cf6',avatar:null,banner:null};
+const defaultProfile = key => ({name:'Nova User',handle:key,bio:'New to Nova ✦',tags:['New here'],accent:'#8b5cf6',avatar:null,banner:null});
 const json = (v,fallback={}) => { try{return JSON.parse(v)}catch{return fallback} };
 
-function ensureGroupConversations(){
-  const gc=db.prepare('INSERT OR IGNORE INTO conversations(id,type,group_id) VALUES(?,?,?)');
-  for(const g of GROUPS) gc.run(`group_${g.id}`,'group',g.id);
-}
-ensureGroupConversations();
 if(process.env.NOVA_PURGE_DEMO==='true'){
   const r=db.prepare("DELETE FROM users WHERE email LIKE '%@nova.local'").run();
   console.log(`Purged ${r.changes} demo account(s).`);
 }
-function seed(){
-  // Demo data is for local development only. Never creates known-password accounts in production.
-  if(IS_PROD && process.env.NOVA_SEED_DEMO!=='true') return;
-  if(db.prepare('SELECT COUNT(*) c FROM users').get().c) return;
-  const insertUser=db.prepare('INSERT INTO users(id,email,password_hash,profile_json,settings_json) VALUES(?,?,?,?,?)');
-  const tx=db.transaction(()=>{
-    for(const key of Object.keys(PROFILES)) insertUser.run(key,`${key}@nova.local`,bcrypt.hashSync('nova123',10),JSON.stringify(defaultProfile(key)),JSON.stringify(defaultSettings()));
-    const friend=db.prepare('INSERT OR IGNORE INTO friendships(user_id,friend_id) VALUES(?,?)');
-    friend.run('edwin','mika'); friend.run('mika','edwin');
-  });
-  tx();
-  db.prepare('INSERT OR IGNORE INTO friend_requests(id,from_user,to_user,status) VALUES(?,?,?,?)').run(id('req'),'luna','edwin','pending');
-  for(const g of GROUPS.slice(0,3)) db.prepare('INSERT OR IGNORE INTO group_members(group_id,user_id) VALUES(?,?)').run(g.id,'edwin');
-  const conv=db.prepare('INSERT OR IGNORE INTO conversations(id,type,user_a,user_b) VALUES(?,?,?,?)');
-  const msg=db.prepare('INSERT INTO messages(id,conversation_id,sender_id,body,created_at) VALUES(?,?,?,?,?)');
-  for(const other of ['mika','jay','luna','kai']) conv.run(`dm_${pairId('edwin',other)}`,'dm',...['edwin',other].sort());
-  const samples=[
-    ['mika','Hey! You finally made Nova? 👀'],['edwin','Yep 😭 Prototype 2 is alive.'],['mika','Okay wait, this actually looks so clean.'],['edwin',"I'm trying to make it feel like its own thing."],
-    ['jay','You still working on that app?'],['edwin','Always. Never escaping the build loop lol'],['luna','Late night Nova testing?'],['edwin','Obviously.'],['kai','Send me that playlist when you get a chance.']
-  ];
-  const convM=`dm_${pairId('edwin','mika')}`, convJ=`dm_${pairId('edwin','jay')}`, convL=`dm_${pairId('edwin','luna')}`, convK=`dm_${pairId('edwin','kai')}`;
-  for(const [sender,body] of samples) msg.run(id('msg'), sender==='mika'||sender==='edwin' ? convM : sender==='jay'?convJ:sender==='luna'?convL:convK, sender, body, new Date().toISOString());
-  const gm=db.prepare('INSERT OR IGNORE INTO group_members(group_id,user_id) VALUES(?,?)');
-  for(const u of ['mika','jay','luna','kai','edwin']) for(const g of GROUPS.slice(0,1)) gm.run(g.id,u);
-  msg.run(id('msg'),'group_anime','mika','Anyone watching the new season?','2026-10-07T21:42:00.000Z');
-  msg.run(id('msg'),'group_anime','jay','I started it yesterday. No spoilers pls 😭','2026-10-07T21:45:00.000Z');
-  msg.run(id('msg'),'group_anime','luna','Too late, I already finished it.','2026-10-07T21:48:00.000Z');
-}
-seed();
 
 const presence=new Map();
 function publicUser(row){
@@ -222,13 +183,18 @@ function bootstrap(userId){
   const convs=db.prepare('SELECT * FROM conversations ORDER BY created_at').all().filter(c=>conversationAllowed(userId,c)).map(c=>conversationShapeForUser(c,userId));
   return {user:{id:row.id,email:row.email},state,users,groups:groupsWithCounts(),conversations:convs};
 }
+const getGroup=gid=>db.prepare('SELECT * FROM chat_groups WHERE id=?').get(gid);
+function groupShape(g,counts){
+  const n=counts?(counts[g.id]||0):db.prepare('SELECT COUNT(*) c FROM group_members WHERE group_id=?').get(g.id).c;
+  return {id:g.id,name:g.name,icon:g.icon,desc:g.description,members:n,ownerId:g.owner_id};
+}
 function groupsWithCounts(){
   const counts=Object.fromEntries(db.prepare('SELECT group_id,COUNT(*) c FROM group_members GROUP BY group_id').all().map(r=>[r.group_id,r.c]));
-  return GROUPS.map(g=>({...g,members:counts[g.id]||0}));
+  return db.prepare('SELECT * FROM chat_groups ORDER BY created_at DESC').all().map(g=>groupShape(g,counts));
 }
 function conversationShapeForUser(c,userId){
   const rows=db.prepare(`SELECT m.sender_id,m.body,m.created_at FROM messages m WHERE m.conversation_id=? ORDER BY m.created_at,m.id`).all(c.id);
-  return {id:c.type==='dm'?(c.user_a===userId?c.user_b:c.user_a):c.group_id,type:c.type,user:c.type==='dm'?(c.user_a===userId?c.user_b:c.user_a):undefined,name:c.type==='group'?GROUPS.find(g=>g.id===c.group_id)?.name:undefined,messages:rows.map(r=>[r.sender_id,r.body,r.created_at])};
+  return {id:c.type==='dm'?(c.user_a===userId?c.user_b:c.user_a):c.group_id,type:c.type,user:c.type==='dm'?(c.user_a===userId?c.user_b:c.user_a):undefined,name:c.type==='group'?getGroup(c.group_id)?.name:undefined,messages:rows.map(r=>[r.sender_id,r.body,r.created_at])};
 }
 function dmConversation(a,b){
   const aa=[a,b].sort()[0],bb=[a,b].sort()[1];
@@ -277,7 +243,6 @@ app.get('/api/state',requireAuth,(req,res)=>res.json(userState(req.session.userI
 app.put('/api/state',requireAuth,(req,res)=>{
   const b=req.body||{}; const u=getUser(req.session.userId); const st=userState(u.id);
   db.prepare('UPDATE users SET settings_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(JSON.stringify(cleanSettings(st.settings,b.settings)),u.id);
-  if(Array.isArray(b.joinedGroups)){const tx=db.transaction(()=>{db.prepare('DELETE FROM group_members WHERE user_id=?').run(u.id);const ins=db.prepare('INSERT OR IGNORE INTO group_members(group_id,user_id) VALUES(?,?)');for(const g of b.joinedGroups)if(GROUPS.some(x=>x.id===g))ins.run(g,u.id)});tx();}
   res.json({ok:true});
 });
 app.put('/api/profile',requireAuth,(req,res)=>{
@@ -298,8 +263,65 @@ app.post('/api/friends/request/:id/accept',requireAuth,(req,res)=>{const r=db.pr
 app.post('/api/friends/request/:id/decline',requireAuth,(req,res)=>{const r=db.prepare("SELECT * FROM friend_requests WHERE id=? AND to_user=? AND status='pending'").get(req.params.id,req.session.userId);if(!r)return res.status(404).json({error:'Request not found.'});db.prepare("UPDATE friend_requests SET status='declined',updated_at=CURRENT_TIMESTAMP WHERE id=?").run(r.id);res.json({ok:true});});
 app.post('/api/dms/:userId',requireAuth,(req,res)=>{const other=getUser(req.params.userId);if(!other)return res.status(404).json({error:'User not found.'});const me=req.session.userId;if(other.id===me)return res.status(400).json({error:'You cannot message yourself.'});const exists=db.prepare("SELECT 1 FROM conversations WHERE id=?").get(`dm_${pairId(me,other.id)}`);const friends=db.prepare('SELECT 1 FROM friendships WHERE user_id=? AND friend_id=?').get(me,other.id);if(!exists&&!friends)return res.status(403).json({error:'You can only start a chat with friends. Send a friend request first.'});const c=dmConversation(me,other.id);res.json({conversation:conversationShapeForUser(c,me)});});
 app.post('/api/messages',requireAuth,messageLimiter,(req,res)=>{const conversationId=String(req.body?.conversationId||''), body=String(req.body?.body||'').trim();const c=db.prepare('SELECT * FROM conversations WHERE id=?').get(conversationId);if(!c||!body||body.length>4000||!conversationAllowed(req.session.userId,c))return res.status(400).json({error:'Invalid message.'});const m={id:id('msg'),conversationId,senderId:req.session.userId,body,createdAt:new Date().toISOString()};db.prepare('INSERT INTO messages(id,conversation_id,sender_id,body,created_at) VALUES(?,?,?,?,?)').run(m.id,m.conversationId,m.senderId,m.body,m.createdAt);const payload={type:'message',message:m,conversationId,conversationType:c.type};const targets=c.type==='dm'?[c.user_a,c.user_b]:db.prepare('SELECT user_id FROM group_members WHERE group_id=?').all(c.group_id).map(x=>x.user_id);targets.forEach(t=>broadcastToUser(t,payload));res.json({message:m});});
-app.post('/api/groups/:groupId/join',requireAuth,(req,res)=>{const g=GROUPS.find(x=>x.id===req.params.groupId);if(!g)return res.status(404).json({error:'Group not found.'});db.prepare('INSERT OR IGNORE INTO group_members(group_id,user_id) VALUES(?,?)').run(g.id,req.session.userId);res.json({ok:true});});
-app.delete('/api/groups/:groupId/join',requireAuth,(req,res)=>{if(!GROUPS.some(x=>x.id===req.params.groupId))return res.status(404).json({error:'Group not found.'});db.prepare('DELETE FROM group_members WHERE group_id=? AND user_id=?').run(req.params.groupId,req.session.userId);res.json({ok:true});});
+const groupLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, key: req => req.session?.userId || req.ip });
+function cleanIcon(v){ const chars=Array.from(cleanText(v,12)); return chars.slice(0,2).join('')||'✦'; }
+function notifyGroup(gid,payload,extra=[]){
+  const ids=new Set([...db.prepare('SELECT user_id FROM group_members WHERE group_id=?').all(gid).map(x=>x.user_id),...extra]);
+  ids.forEach(u=>broadcastToUser(u,payload));
+}
+app.post('/api/groups',requireAuth,groupLimiter,(req,res)=>{
+  const uid=req.session.userId;
+  const name=cleanText(req.body?.name,40), desc=cleanText(req.body?.desc,140), icon=cleanIcon(req.body?.icon);
+  if(name.length<2)return res.status(400).json({error:'Group name must be at least 2 characters.'});
+  if(db.prepare('SELECT COUNT(*) c FROM chat_groups WHERE owner_id=?').get(uid).c>=20)return res.status(400).json({error:'You can own up to 20 groups.'});
+  const gid=id('g');
+  db.transaction(()=>{
+    db.prepare('INSERT INTO chat_groups(id,name,icon,description,owner_id) VALUES(?,?,?,?,?)').run(gid,name,icon,desc,uid);
+    db.prepare('INSERT INTO group_members(group_id,user_id) VALUES(?,?)').run(gid,uid);
+    db.prepare('INSERT INTO conversations(id,type,group_id) VALUES(?,?,?)').run(`group_${gid}`,'group',gid);
+  })();
+  for(const u of presence.keys()) broadcastToUser(u,{type:'groups_changed'});
+  res.json({group:groupShape(getGroup(gid))});
+});
+app.get('/api/groups/:groupId/members',requireAuth,(req,res)=>{
+  const g=getGroup(req.params.groupId);if(!g)return res.status(404).json({error:'Group not found.'});
+  if(!db.prepare('SELECT 1 FROM group_members WHERE group_id=? AND user_id=?').get(g.id,req.session.userId))return res.status(403).json({error:'Join the group to see its members.'});
+  const rows=db.prepare('SELECT u.* FROM group_members gm JOIN users u ON u.id=gm.user_id WHERE gm.group_id=? ORDER BY gm.created_at').all(g.id);
+  res.json({ownerId:g.owner_id,members:rows.map(publicUser)});
+});
+app.post('/api/groups/:groupId/join',requireAuth,(req,res)=>{
+  const g=getGroup(req.params.groupId);if(!g)return res.status(404).json({error:'Group not found.'});
+  db.prepare('INSERT OR IGNORE INTO group_members(group_id,user_id) VALUES(?,?)').run(g.id,req.session.userId);
+  res.json({ok:true});
+});
+app.delete('/api/groups/:groupId/join',requireAuth,(req,res)=>{
+  const g=getGroup(req.params.groupId);if(!g)return res.status(404).json({error:'Group not found.'});
+  if(g.owner_id===req.session.userId)return res.status(400).json({error:'You own this group. Transfer ownership or delete it before leaving.'});
+  db.prepare('DELETE FROM group_members WHERE group_id=? AND user_id=?').run(g.id,req.session.userId);
+  res.json({ok:true});
+});
+app.post('/api/groups/:groupId/transfer',requireAuth,(req,res)=>{
+  const g=getGroup(req.params.groupId);if(!g)return res.status(404).json({error:'Group not found.'});
+  if(g.owner_id!==req.session.userId)return res.status(403).json({error:'Only the group owner can transfer this group.'});
+  const to=String(req.body?.userId||'');
+  if(to===g.owner_id)return res.status(400).json({error:'You already own this group.'});
+  if(!db.prepare('SELECT 1 FROM group_members WHERE group_id=? AND user_id=?').get(g.id,to))return res.status(400).json({error:'That person needs to be a member of the group first.'});
+  db.prepare('UPDATE chat_groups SET owner_id=? WHERE id=?').run(to,g.id);
+  notifyGroup(g.id,{type:'groups_changed'});
+  res.json({group:groupShape(getGroup(g.id))});
+});
+app.delete('/api/groups/:groupId',requireAuth,(req,res)=>{
+  const g=getGroup(req.params.groupId);if(!g)return res.status(404).json({error:'Group not found.'});
+  if(g.owner_id!==req.session.userId)return res.status(403).json({error:'Only the group owner can delete this group.'});
+  const members=db.prepare('SELECT user_id FROM group_members WHERE group_id=?').all(g.id).map(x=>x.user_id);
+  db.transaction(()=>{
+    db.prepare('DELETE FROM conversations WHERE id=?').run(`group_${g.id}`);
+    db.prepare('DELETE FROM group_members WHERE group_id=?').run(g.id);
+    db.prepare('DELETE FROM chat_groups WHERE id=?').run(g.id);
+  })();
+  for(const u of new Set([...members,...presence.keys()])) broadcastToUser(u,{type:'groups_changed'});
+  res.json({ok:true});
+});
 
 // Serve ONLY the app shell. Never expose the project folder (source, databases, archives).
 app.use('/api',(req,res)=>res.status(404).json({error:'Not found.'}));
