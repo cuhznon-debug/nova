@@ -254,7 +254,6 @@ app.post('/api/auth/signup',authLimiter,(req,res)=>{
   const name=cleanText(req.body?.name,40), email=String(req.body?.email||'').trim().toLowerCase(), password=String(req.body?.password||''), handle=cleanHandle(req.body?.handle||name);
   if(!name||!email||!handle)return res.status(400).json({error:'Name, email, and handle are required.'});
   if(!EMAIL_RE.test(email)||email.length>254)return res.status(400).json({error:'Please enter a valid email address.'});
-  if(handle.length<3)return res.status(400).json({error:'Handle must be at least 3 characters (letters, numbers, underscore).'});
   if(password.length<8)return res.status(400).json({error:'Password must be at least 8 characters.'});
   if(password.length>72)return res.status(400).json({error:'Password must be 72 characters or fewer.'});
   if(db.prepare('SELECT id FROM users WHERE email=?').get(email))return res.status(409).json({error:'That email is already registered.'});
@@ -284,7 +283,7 @@ app.put('/api/state',requireAuth,(req,res)=>{
 app.put('/api/profile',requireAuth,(req,res)=>{
   const u=getUser(req.session.userId);const current=userState(u.id).profile;
   let p; try{p=cleanProfile(current,req.body||{});}catch(e){return res.status(400).json({error:e.message});}
-  if(p.handle.length<3)return res.status(400).json({error:'Handle must be at least 3 characters (letters, numbers, underscore).'});
+  if(!p.handle)return res.status(400).json({error:'Handle can only use letters, numbers and underscores.'});
   const taken=db.prepare("SELECT id FROM users WHERE json_extract(profile_json,'$.handle')=? AND id<>?").get(p.handle,u.id);
   if(taken)return res.status(409).json({error:'That handle is already taken.'});
   try{db.prepare('UPDATE users SET profile_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(JSON.stringify(p),u.id);}
