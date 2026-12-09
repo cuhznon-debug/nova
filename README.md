@@ -1,55 +1,36 @@
-# Nova — full-stack social app
+# Nova
 
-Nova keeps the existing polished UI and now uses a real server-backed data layer.
+A full-stack social app: accounts, profiles, friends, direct messages, groups, realtime chat and presence.
 
-## What is live in this build
-- Real email/password accounts with bcrypt password hashing
-- Persistent SQLite database
-- Persistent server-side sessions
-- Profiles: name, handle, bio, tags, accent, avatar, banner
-- Real friend requests with accept/decline and reciprocal friendships
-- Real direct-message conversations and message history
-- Real group membership
-- Realtime WebSocket message delivery and online presence
-- Responsive Nova UI from the previous prototype
-- Deployment files for Render and Docker
+**Stack:** Node 20+, Express, SQLite (better-sqlite3), server-side sessions, WebSockets (`ws`). One page front end in `index.html`.
 
 ## Run locally
-
 ```bash
-cd backend
-npm ci
-npm start
+npm install
+npm start          # http://localhost:3000
 ```
+In development (`NODE_ENV` not `production`) an empty database is seeded with demo accounts
+(`edwin@nova.local` … password `nova123`). Production never seeds them.
 
-Then open `http://localhost:3000`.
+## Environment variables
+| Variable | Purpose |
+|---|---|
+| `SESSION_SECRET` | **Required in production.** Long random string. The server refuses to start without it. |
+| `NOVA_DATA_DIR` | Where `nova.sqlite` and `sessions.sqlite` live. Must be a persistent disk in production (`/var/data` on Render). |
+| `NOVA_PURGE_DEMO=true` | One-time: deletes any `@nova.local` demo accounts on startup. Remove it afterwards. |
+| `NOVA_SEED_DEMO=true` | Force demo seeding (never use in production). |
 
-Demo accounts all use password `nova123`:
-- `edwin@nova.local`
-- `mika@nova.local`
-- `jay@nova.local`
-- `kai@nova.local`
-- `luna@nova.local`
+## Deploy on Render
+`render.yaml` defines the web service, a 1 GB persistent disk and a health check at `/api/health`.
+SQLite needs the disk, which needs a paid instance; the free tier loses all data on every deploy.
 
-## Put Nova on the public web
+## Security notes
+- Passwords: bcrypt. Sessions: httpOnly, SameSite=Lax, Secure in production, regenerated on login.
+- Only `index.html` is served; source and database files are never exposed.
+- Profile text and images are validated on the server; the UI escapes everything it renders.
+- Rate limits on login/signup, messages and friend requests (in-memory, per instance).
 
-### Render (recommended for this SQLite build)
-1. Create a GitHub repository and upload this project.
-2. In Render, create a **Blueprint** from the repository.
-3. Render will read `render.yaml`, install the backend, create a persistent 1 GB disk, and deploy Nova. The persistent-disk setup requires a paid web-service compute plan; Render documents that persistent disks are attached to paid services.
-4. Open the generated `onrender.com` URL.
-
-The persistent disk is important because Nova stores the SQLite database and sessions there. Render’s filesystem is otherwise ephemeral, so a free/ephemeral deployment is suitable only for a temporary demo, not for keeping user data.
-
-### Docker
-
-```bash
-docker build -t nova-social .
-docker run -p 3000:3000 -e SESSION_SECRET="replace-this" -v nova-data:/app/backend/data nova-social
-```
-
-## Important production notes
-- Change the generated/session secret if you deploy somewhere else.
-- Use HTTPS in production; the app automatically marks the session cookie secure when `NODE_ENV=production`.
-- The current app is a strong production-ready foundation, but larger scale should eventually move from SQLite to Postgres and object storage for profile media.
-- Rate limiting, email verification, password reset, moderation/reporting, and a managed object store are the next hardening steps before a large public launch.
+## Before a large public launch
+Email verification and password reset, blocking/reporting/moderation, Postgres instead of SQLite
+(needed for more than one server instance), object storage for images, user-created groups,
+automated tests and error monitoring.
