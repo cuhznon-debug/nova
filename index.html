@@ -105,6 +105,18 @@ button{cursor:pointer;color:inherit}
 .group-meta{margin:8px 0 12px;font-size:12px;color:#8d95aa}.group-actions{display:flex;gap:8px;flex-wrap:wrap}.modal p.note{margin:6px 0 10px;font-size:12px;color:#8d95aa;line-height:1.5}
 .group-banner{height:64px;margin:-18px -18px 0;border-radius:18px 18px 0 0;background-size:cover}.card .group-icon{margin-top:-26px;position:relative;background-size:cover}
 .mp-row{display:flex;align-items:center;gap:12px}.mp-thumb{border-radius:14px;border:1px solid var(--border);flex:none}.mp-thumb.sq{width:64px;height:64px}.mp-thumb.wide{width:128px;height:44px}.mp-btns{display:flex;gap:8px;flex-wrap:wrap}
+.pm-backdrop{position:absolute;inset:0;z-index:0;overflow:hidden;border-radius:inherit}.pm-backdrop:after{content:"";position:absolute;inset:0;background:rgba(10,12,22,.62)}
+.modal.profile-modal{position:relative}.profile-modal>.pm-banner,.profile-modal>.pm-body{position:relative;z-index:1}.profile-modal .pm-avatar{border-color:var(--pm,#111525)}.profile-modal{box-shadow:0 0 0 1px var(--pm,transparent),0 30px 80px rgba(0,0,0,.5)}
+.profile-modal .tag{border-color:color-mix(in srgb,var(--pm,#8b5cf6) 45%,transparent)}
+.pm-stats{display:flex;gap:16px;align-items:center;margin:10px 0 2px;flex-wrap:wrap}.pm-stats button{background:none;border:0;padding:0;color:#aeb5c9;font-size:13px;cursor:pointer}.pm-stats button b{color:#fff;font-size:15px}.pm-stats button:hover{text-decoration:underline}
+.profile-card{position:relative;overflow:hidden}.profile-card>*{position:relative;z-index:1}.profile-card>.pc-backdrop{position:absolute;inset:0;z-index:0}.pc-backdrop:after{content:"";position:absolute;inset:0;background:rgba(10,12,22,.6)}
+.follow-row{display:flex;align-items:center;gap:12px;padding:9px 6px;border-radius:12px;cursor:pointer}.follow-row:hover{background:rgba(255,255,255,.05)}.follow-row b{display:block;font-size:14px}.follow-row span{font-size:12px;color:#8d95aa}
+#appBg{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}#appBg:after{content:"";position:absolute;inset:0;background:rgba(8,10,18,var(--appdim,.5))}.app{position:relative;z-index:1}
+.themed .primary,.themed .send,.themed .accept,.themed .logo{background:linear-gradient(135deg,var(--accent),var(--accent2))}
+.themed .nav button.active{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 28%,transparent),color-mix(in srgb,var(--accent2) 12%,transparent))}
+.themed .nav button.active:before{background:linear-gradient(var(--accent),var(--accent2))}
+.ap-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.ap-row label{font-size:12px;color:#aeb5c9;display:flex;align-items:center;gap:8px}
+input[type=color]{width:42px;height:34px;padding:2px;border-radius:10px;border:1px solid var(--border);background:#0d1120;cursor:pointer}
 .media-fill{position:absolute;inset:0;overflow:hidden;border-radius:inherit}.media-fill video,.media-fill img{width:100%;height:100%;object-fit:cover;display:block}
 #profilePage .profile-main .avatar{position:relative;overflow:hidden}.media-hint{font-size:12px;color:#8d95aa;margin:12px 0 0;line-height:1.5}
 .modal.profile-modal{width:min(640px,100%);padding:0;overflow:hidden;max-height:92vh;overflow-y:auto}
@@ -215,13 +227,16 @@ button{cursor:pointer;color:inherit}
         <h1>Profile</h1><div class="page-sub">Your Nova identity, your way.</div>
         <div class="profile-cover"></div>
         <div class="profile-card">
-          <div class="profile-main"><div class="avatar">N</div><div><h2 class="profile-name" id="profileName"></h2><div class="profile-handle" id="profileHandle"></div></div><button class="primary edit" id="editProfile">Edit Profile</button></div>
+          <div class="profile-main"><div class="avatar">N</div><div><h2 class="profile-name" id="profileName"></h2><div class="profile-handle" id="profileHandle"></div><div class="pm-stats" id="profileStats"></div></div><button class="primary edit" id="editProfile">Edit Profile</button></div>
           <div class="profile-bio" id="profileBio"></div>
           <div class="tags profile-tags" id="profileTags"></div>
 <div class="profile-custom-tools">
 <button id="customizeProfile">✦ Customize profile</button>
 <button id="changeAvatar">◎ Change picture</button>
 <button id="changeBanner">▧ Change banner</button>
+<button id="changeBackdrop">▨ Profile backdrop</button>
+<button id="removeBackdrop" hidden>✕ Remove backdrop</button>
+<input id="backdropFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime,.mp4,.mov" hidden>
 <input id="avatarFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime,.mp4,.mov" hidden>
 <input id="bannerFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime,.mp4,.mov" hidden>
 </div>
@@ -238,6 +253,13 @@ button{cursor:pointer;color:inherit}
           <div class="setting"><div><h3>Message sounds</h3><p>Play a sound when a new message arrives.</p></div><button class="toggle on" data-setting="sounds"></button></div>
           <div class="setting"><div><h3>Compact mode</h3><p>Use tighter spacing throughout conversations.</p></div><button class="toggle" data-setting="compact"></button></div>
           <div class="setting"><div><h3>Dark appearance</h3><p>Keep Nova in its dark visual theme.</p></div><button class="toggle on" data-setting="dark"></button></div>
+        </div>
+        <div class="setting-group"><div class="setting-title">Appearance</div>
+          <div class="setting" style="display:block"><h3>App colors</h3><p>Change the colors of the whole app, not just your profile.</p>
+            <div class="ap-row" style="margin-top:10px"><label>Main <input type="color" id="appAccent" value="#8b5cf6"></label><label>Second <input type="color" id="appAccent2" value="#38bdf8"></label><label>Background <input type="color" id="appBgColor" value="#080a12"></label></div></div>
+          <div class="setting" style="display:block"><h3>Background picture</h3><p>Put a photo, GIF or video behind the whole app.</p>
+            <div class="ap-row" style="margin-top:10px"><button class="secondary" id="appBgPick">Upload</button><button class="secondary" id="appBgRemove" hidden>Remove</button><input id="appBgFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime,.mp4,.mov" hidden><label>Darken <input type="range" id="appDim" min="0" max="80" value="50"></label></div></div>
+          <div class="setting"><div><h3>Reset appearance</h3><p>Go back to Nova's default look.</p></div><button class="secondary" id="appReset">Reset</button></div>
         </div>
         <div class="setting-group"><div class="setting-title">Account</div>
           <div class="setting"><div><h3>Signed in</h3><p id="accountEmail"></p></div><button class="danger" id="logoutBtn">Log out</button></div>
@@ -270,6 +292,7 @@ button{cursor:pointer;color:inherit}
           <button class="color-swatch" data-accent="#ec4899" style="background:linear-gradient(135deg,#ec4899,#8b5cf6)"></button>
           <button class="color-swatch" data-accent="#10b981" style="background:linear-gradient(135deg,#10b981,#14b8a6)"></button>
           <button class="color-swatch" data-accent="#f97316" style="background:linear-gradient(135deg,#f97316,#ef4444)"></button>
+          <label class="ap-row" style="margin-left:6px"><input type="color" id="customAccent" value="#8b5cf6" aria-label="Custom color"> <span style="font-size:12px;color:#aeb5c9">Any color</span></label>
         </div>
       </div>
       <div class="upload-preview"><div class="avatar" id="avatarPreview">N</div><div class="preview-banner" id="bannerPreview"></div></div>
@@ -524,7 +547,7 @@ updateProfileUI();
   }
   function mountMedia(el,url,poster){if(!el)return;el.querySelector(':scope > .media-fill')?.remove();if(!okMedia(url))return;const d=document.createElement('div');d.className='media-fill';d.innerHTML=mediaTag(url,poster);el.appendChild(d)}
   function paintOwnMedia(){mountMedia(document.querySelector('#profilePage .profile-main .avatar'),profile.avatar,profile.avatarPoster);mountMedia(document.querySelector('#profilePage .profile-cover'),profile.banner,profile.bannerPoster)}
-  const _apv=applyProfileVisuals;applyProfileVisuals=function(){_apv();paintOwnMedia()};
+  const _apv=applyProfileVisuals;applyProfileVisuals=function(){_apv();paintOwnMedia();if(typeof applyAppTheme==='function'){applyAppTheme();refreshOwnStats()}};
   function bannerCss(u){const b=stillUrl(u.banner,u.bannerPoster);const a=/^#[0-9a-fA-F]{6}$/.test(u.accent||'')?u.accent:'#8b5cf6';return b?`url('${b}') center/cover`:`linear-gradient(135deg,${a}66,#154c72 55%,#11182c)`}
   function avatarFor(id,cls='sm',click=false){const u=user(id);const av=stillUrl(u.avatar,u.avatarPoster);return `<div class="avatar ${cls}"${click?` data-profile="${esc(id)}"`:''} style="${click?'cursor:pointer;':''}background:${av?`url('${av}') center/cover`:'linear-gradient(135deg,#7c3aed,#0ea5e9)'};position:relative">${av?'':esc(u.initial||u.name?.[0]||'N')}${u.online&&cls!=='lg'?'<i class="status-dot"></i>':''}</div>`}
   function gAvBg(g){const a=g&&stillUrl(g.avatar,g.avatarPoster);return a?`url('${a}') center/cover`:'linear-gradient(135deg,#6d42d8,#1e9bc7)'}
@@ -589,6 +612,58 @@ updateProfileUI();
     if(c&&c.type==='dm'){const pm=document.querySelector('#rightContent .profile-mini');if(pm){const bm=pm.querySelector('.banner-mini');if(bm)bm.style.background=bannerCss(user(c.user));pm.insertAdjacentHTML('beforeend',`<button class="secondary" data-profile="${esc(c.user)}" style="margin-top:12px">View full profile</button>`)}}
   };
   function closeProfileModal(){document.getElementById('profileModal')?.classList.remove('open');document.querySelectorAll('#profileModal video').forEach(v=>v.pause())}
+  async function showFollowList(id,type,name){
+    let d;try{d=await api(`/api/users/${encodeURIComponent(id)}/follows?type=${type}`)}catch(e){return showToast(e.message)}
+    closeProfileModal();
+    openGroupModal(`<div class="modal-head"><h2>${type==='followers'?'Followers':'Following'}</h2><button class="close" data-x>×</button></div>
+      <p class="note" style="margin-top:0">${esc(name||'')}</p>
+      <div>${d.users.length?d.users.map(u=>{state.users[u.id]={...(state.users[u.id]||{}),...u};return `<div class="follow-row" data-fu="${esc(u.id)}">${avatarFor(u.id,'sm')}<div><b>${esc(u.name)}</b><span>${esc(u.handle)}</span></div></div>`}).join(''):`<div class="empty-social">${type==='followers'?'No followers yet.':'Not following anyone yet.'}</div>`}</div>
+      <div class="modal-actions"><button class="secondary" data-x>Close</button></div>`,b=>{
+      b.querySelectorAll('[data-fu]').forEach(r=>r.onclick=()=>{closeGroupModal();viewProfile(r.dataset.fu)});
+    });
+  }
+  let _ownStatsAt=0;
+  async function refreshOwnStats(force){
+    if(!me||(!force&&Date.now()-_ownStatsAt<3000))return;_ownStatsAt=Date.now();
+    try{const d=await api(`/api/users/${encodeURIComponent(me.id)}`);const el=document.getElementById('profileStats');if(!el)return;
+      el.innerHTML=`<button data-fl="followers"><b>${d.followers}</b> follower${d.followers===1?'':'s'}</button><button data-fl="following"><b>${d.following}</b> following</button>`;
+      el.querySelectorAll('[data-fl]').forEach(x=>x.onclick=()=>showFollowList(me.id,x.dataset.fl,'You'));
+    }catch{}
+  }
+  function applyAppTheme(){
+    const st=state.settings||{},root=document.documentElement,hex=v=>/^#[0-9a-fA-F]{6}$/.test(v||'')?v:null;
+    const a=hex(st.appAccent),a2=hex(st.appAccent2),bg=hex(st.appBgColor);
+    if(a)root.style.setProperty('--accent',a);
+    if(a2)root.style.setProperty('--accent2',a2);else root.style.removeProperty('--accent2');
+    if(bg)root.style.setProperty('--bg',bg);else root.style.removeProperty('--bg');
+    root.classList.toggle('themed',!!(a||a2));
+    root.style.setProperty('--appdim',String((st.appDim==null?50:st.appDim)/100));
+    let L=document.getElementById('appBg');
+    if(okMedia(st.appBg)){if(!L){L=document.createElement('div');L.id='appBg';document.body.prepend(L)}
+      if(L.dataset.src!==st.appBg){L.dataset.src=st.appBg;L.innerHTML=`<div class="media-fill">${mediaTag(st.appBg,st.appBgPoster)}</div>`}}
+    else if(L)L.remove();
+    const q=id=>document.getElementById(id);
+    if(q('appAccent')){q('appAccent').value=a||profile.accent||'#8b5cf6';q('appAccent2').value=a2||'#38bdf8';q('appBgColor').value=bg||'#080a12';q('appDim').value=st.appDim==null?50:st.appDim;q('appBgRemove').hidden=!okMedia(st.appBg)}
+    const pc=document.querySelector('#profilePage .profile-card');
+    if(pc){const cur=pc.querySelector(':scope > .pc-backdrop');if(!okMedia(profile.backdrop)){cur?.remove()}else if(!cur||cur.dataset.src!==profile.backdrop){cur?.remove();const d=document.createElement('div');d.className='pc-backdrop';d.dataset.src=profile.backdrop;d.innerHTML=`<div class="media-fill">${mediaTag(profile.backdrop,profile.backdropPoster)}</div>`;pc.prepend(d)}}
+    const rb=document.getElementById('removeBackdrop');if(rb)rb.hidden=!okMedia(profile.backdrop);
+  }
+  async function saveTheme(body,msg){try{const d=await api('/api/settings',{method:'PUT',body:JSON.stringify(body)});state.settings=d.settings;applyProfileVisuals();if(msg)showToast(msg)}catch(e){showToast(e.message)}}
+  (function(){
+    const q=id=>document.getElementById(id);let t,pend={};const debounced=(body)=>{pend={...pend,...body};clearTimeout(t);t=setTimeout(()=>{const b=pend;pend={};saveTheme(b)},350)};
+    q('appAccent').oninput=e=>{state.settings.appAccent=e.target.value;applyAppTheme();debounced({appAccent:e.target.value})};
+    q('appAccent2').oninput=e=>{state.settings.appAccent2=e.target.value;applyAppTheme();debounced({appAccent2:e.target.value})};
+    q('appBgColor').oninput=e=>{state.settings.appBgColor=e.target.value;applyAppTheme();debounced({appBgColor:e.target.value})};
+    q('appDim').oninput=e=>{state.settings.appDim=+e.target.value;applyAppTheme();debounced({appDim:+e.target.value})};
+    q('appBgPick').onclick=()=>q('appBgFile').click();
+    q('appBgFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const r=await pickMedia(f,'backdrop');setUploadStatus('Saving…');await saveTheme({appBg:r.url,appBgPoster:r.poster},'Background saved')}catch(err){showToast(err.message)}finally{setUploadStatus('')}};
+    q('appBgRemove').onclick=()=>saveTheme({appBg:null},'Background removed');
+    q('appReset').onclick=()=>{if(!confirm('Reset colors and background to the default look?'))return;saveTheme({appAccent:null,appAccent2:null,appBgColor:null,appBg:null,appDim:50},'Appearance reset')};
+    q('changeBackdrop').onclick=()=>q('backdropFile').click();
+    q('removeBackdrop').onclick=async()=>{try{const d=await api('/api/profile',{method:'PUT',body:JSON.stringify({backdrop:null,backdropPoster:null})});profile=clone(d.profile);state.profile=d.profile;applyProfileVisuals();showToast('Backdrop removed')}catch(e){showToast(e.message)}};
+    let t2;const debounced2=c=>{clearTimeout(t2);t2=setTimeout(async()=>{try{await api('/api/profile',{method:'PUT',body:JSON.stringify({accent:c})});state.users[me.id]={...state.users[me.id],accent:c}}catch(e){showToast(e.message)}},400)};
+    q('customAccent').oninput=e=>{const c=e.target.value;profileAccent=c;profile.accent=c;document.querySelectorAll('.color-swatch').forEach(x=>x.classList.remove('active'));applyProfileVisuals();q('bannerPreview').style.background=`linear-gradient(135deg,${c},#154c72)`;debounced2(c)};
+  })();
   async function viewProfile(id){
     let d;try{d=await api(`/api/users/${encodeURIComponent(id)}`)}catch(e){return showToast(e.message)}
     const u=d.user,isMe=id===me.id;state.users[id]={...(state.users[id]||{}),...u};
@@ -600,17 +675,22 @@ updateProfileUI();
       :state.sentRequests.includes(id)?'<span class="friend-status">Friend request sent</span>'
       :(state.requests.includes(id)&&rr)?'<button class="primary" data-act="accept">Accept friend request</button>'
       :'<button class="primary" data-act="add">Add friend</button>';
+    const followBtn=isMe?'':`<button class="${d.isFollowing?'secondary':'primary'}" data-act="follow">${d.isFollowing?'Following ✓':'Follow'}</button>`;
     let b=document.getElementById('profileModal');
     if(!b){b=document.createElement('div');b.className='modal-back';b.id='profileModal';document.body.appendChild(b);b.addEventListener('click',e=>{if(e.target===b)closeProfileModal()})}
-    b.innerHTML=`<div class="modal profile-modal"><div class="pm-banner" style="${okMedia(u.banner)?'':`background:linear-gradient(135deg,${acc}66,#154c72 55%,#11182c)`}">${okMedia(u.banner)?`<div class="media-fill">${mediaTag(u.banner,u.bannerPoster)}</div>`:''}<button class="pm-close" data-x aria-label="Close">×</button></div>
+    b.innerHTML=`<div class="modal profile-modal" style="--pm:${acc}">${okMedia(u.backdrop)?`<div class="pm-backdrop"><div class="media-fill">${mediaTag(u.backdrop,u.backdropPoster)}</div></div>`:''}<div class="pm-banner" style="${okMedia(u.banner)?'':`background:linear-gradient(135deg,${acc}66,#154c72 55%,#11182c)`}">${okMedia(u.banner)?`<div class="media-fill">${mediaTag(u.banner,u.bannerPoster)}</div>`:''}<button class="pm-close" data-x aria-label="Close">×</button></div>
       <div class="pm-body"><div class="pm-avatar">${okMedia(u.avatar)?`<div class="media-fill">${mediaTag(u.avatar,u.avatarPoster)}</div>`:esc((u.name||'N')[0].toUpperCase())}</div>
       <div class="pm-name">${esc(u.name)}</div>
       <div class="pm-handle">${esc(u.handle)}<span class="pm-status"><i style="background:${u.online?'#22c55e':'#6b7280'}"></i>${u.online?'Online now':'Offline'}</span></div>
+      <div class="pm-stats"><button data-fl="followers"><b>${d.followers}</b> follower${d.followers===1?'':'s'}</button><button data-fl="following"><b>${d.following}</b> following</button>${d.followsYou&&!isMe?'<span class="tag">Follows you</span>':''}</div>
       ${u.bio?`<div class="pm-bio">${esc(u.bio)}</div>`:''}
       ${(u.tags||[]).length?`<div class="tags">${u.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>`:''}
       ${joined?`<div class="pm-joined">Joined ${esc(joined)}</div>`:''}
-      <div class="pm-actions">${actions}</div></div></div>`;
+      <div class="pm-actions">${actions}${followBtn}</div></div></div>`;
     b.classList.add('open');
+    b.querySelectorAll('[data-fl]').forEach(x=>x.onclick=()=>showFollowList(id,x.dataset.fl,u.name));
+    const fb=b.querySelector('[data-act="follow"]');
+    if(fb)fb.onclick=async()=>{fb.disabled=true;try{await api(`/api/follow/${encodeURIComponent(id)}`,{method:d.isFollowing?'DELETE':'POST'});await viewProfile(id);refreshOwnStats(true)}catch(e){showToast(e.message);fb.disabled=false}};
     b.querySelectorAll('[data-x]').forEach(x=>x.onclick=closeProfileModal);
     const act=n=>b.querySelector(`[data-act="${n}"]`);
     if(act('message'))act('message').onclick=()=>{closeProfileModal();openDM(id)};
@@ -646,7 +726,7 @@ updateProfileUI();
     v.onerror=()=>bad(generic);v.src=url;
   })}
   async function pickMedia(file,purpose){
-    const o=purpose==='avatar'?{w:256,h:256}:{w:1000,h:300},label=purpose==='avatar'?'Uploading picture…':'Uploading banner…';
+    const o=purpose==='avatar'?{w:256,h:256}:purpose==='backdrop'?{w:960,h:540}:{w:1000,h:300},label=purpose==='avatar'?'Uploading picture…':purpose==='backdrop'?'Uploading backdrop…':'Uploading banner…';
     const vid=/^video\/(mp4|quicktime)$/.test(file.type)||/\.(mp4|mov)$/i.test(file.name);
     if(vid){
       if(file.size>100*MB1)throw new Error('That video is over 100 MB. Try a lower-quality export or a shorter clip.');
@@ -668,15 +748,15 @@ updateProfileUI();
       const file=e.target.files[0];e.target.value='';if(!file)return;
       try{
         const r=await pickMedia(file,purpose);setUploadStatus('Saving…');
-        const body=purpose==='avatar'?{avatar:r.url,avatarPoster:r.poster}:{banner:r.url,bannerPoster:r.poster};
+        const body=purpose==='avatar'?{avatar:r.url,avatarPoster:r.poster}:purpose==='backdrop'?{backdrop:r.url,backdropPoster:r.poster}:{banner:r.url,bannerPoster:r.poster};
         const d=await api('/api/profile',{method:'PUT',body:JSON.stringify(body)});
         profile=clone(d.profile);state.profile=d.profile;profileAvatar=d.profile.avatar||null;profileBanner=d.profile.banner||null;
-        state.users[me.id]={...state.users[me.id],avatar:d.profile.avatar,avatarPoster:d.profile.avatarPoster,banner:d.profile.banner,bannerPoster:d.profile.bannerPoster};
-        applyProfileVisuals();renderAll();showToast(purpose==='avatar'?'Profile picture saved':'Profile banner saved');
+        state.users[me.id]={...state.users[me.id],avatar:d.profile.avatar,avatarPoster:d.profile.avatarPoster,banner:d.profile.banner,bannerPoster:d.profile.bannerPoster,backdrop:d.profile.backdrop,backdropPoster:d.profile.backdropPoster};
+        applyProfileVisuals();renderAll();showToast(purpose==='avatar'?'Profile picture saved':purpose==='backdrop'?'Profile backdrop saved':'Profile banner saved');
       }catch(err){showToast(err.message)}finally{setUploadStatus('')}
     };
   }
-  bindMediaInput('avatarFile','avatar');bindMediaInput('bannerFile','banner');
+  bindMediaInput('avatarFile','avatar');bindMediaInput('bannerFile','banner');bindMediaInput('backdropFile','backdrop');
 
   function removeMessage(mid){let hit=false;state.conversations.forEach(c=>{const i=c.messages.findIndex(m=>m[3]===mid);if(i>=0){c.messages.splice(i,1);hit=true}});if(hit){renderMessages();renderConversations(document.getElementById('chatSearch').value)}}
   document.addEventListener('click',async e=>{
@@ -858,7 +938,7 @@ updateProfileUI();
   async function loadRequests(){requestRows=await api('/api/friends/requests').then(x=>x.requests||[]).catch(()=>[])}
   async function reload(){const d=await api('/api/bootstrap');hydrate(d);await loadRequests();renderAll();}
   let audioCtx=null;function beep(){try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type='sine';o.frequency.value=880;g.gain.setValueAtTime(0.0001,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(0.08,audioCtx.currentTime+0.01);g.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+0.18);o.connect(g).connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+0.2)}catch{}}
-  function connectRealtime(){if(ws)try{ws.close()}catch{};const proto=location.protocol==='https:'?'wss':'ws';ws=new WebSocket(`${proto}://${location.host}/ws`);ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==='message'){const cid=m.conversationId.startsWith('group_')?m.conversationId.replace('group_',''):m.conversationId.replace(`dm_${[me.id,m.message.senderId].sort().join('__')}`,'');const c=state.conversations.find(x=>x.id===cid||conversationKey(x.id,x.type)===m.conversationId);if(c&&m.message.senderId!==me.id){c.messages.push(msgArr(m.message));renderMessages();renderConversations(document.getElementById('chatSearch').value);if(state.settings.sounds!==false)beep()}else if(!c&&m.message.senderId!==me.id){reload()}}else if(m.type==='message_deleted'){removeMessage(m.messageId)}else if(m.type==='presence'){Object.values(state.users).forEach(u=>u.online=m.online.includes(u.id));renderConversations();renderSocial();if(selected)renderRight()}else if(m.type==='friend_request'||m.type==='friend_request_accepted'||m.type==='groups_changed'){reload()}else if(m.type==='profile_updated'&&m.user){state.users[m.user.id]={...(state.users[m.user.id]||{}),...m.user};renderConversations(document.getElementById('chatSearch').value);renderMessages();renderRight();renderSocial(document.getElementById('userSearch').value)}}catch{}};ws.onclose=()=>setTimeout(()=>{if(me)connectRealtime()},2500)}
+  function connectRealtime(){if(ws)try{ws.close()}catch{};const proto=location.protocol==='https:'?'wss':'ws';ws=new WebSocket(`${proto}://${location.host}/ws`);ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==='message'){const cid=m.conversationId.startsWith('group_')?m.conversationId.replace('group_',''):m.conversationId.replace(`dm_${[me.id,m.message.senderId].sort().join('__')}`,'');const c=state.conversations.find(x=>x.id===cid||conversationKey(x.id,x.type)===m.conversationId);if(c&&m.message.senderId!==me.id){c.messages.push(msgArr(m.message));renderMessages();renderConversations(document.getElementById('chatSearch').value);if(state.settings.sounds!==false)beep()}else if(!c&&m.message.senderId!==me.id){reload()}}else if(m.type==='message_deleted'){removeMessage(m.messageId)}else if(m.type==='followed'&&m.user){showToast(`${m.user.name} followed you`);refreshOwnStats(true)}else if(m.type==='presence'){Object.values(state.users).forEach(u=>u.online=m.online.includes(u.id));renderConversations();renderSocial();if(selected)renderRight()}else if(m.type==='friend_request'||m.type==='friend_request_accepted'||m.type==='groups_changed'){reload()}else if(m.type==='profile_updated'&&m.user){state.users[m.user.id]={...(state.users[m.user.id]||{}),...m.user};renderConversations(document.getElementById('chatSearch').value);renderMessages();renderRight();renderSocial(document.getElementById('userSearch').value)}}catch{}};ws.onclose=()=>setTimeout(()=>{if(me)connectRealtime()},2500)}
   async function login(email,password){try{const d=await api('/api/auth/login',{method:'POST',body:JSON.stringify({email,password})});me=d.user;await reload();document.getElementById('authOverlay').classList.add('hidden');connectRealtime();showToast('Welcome back to Nova')}catch(e){document.getElementById('authError').textContent=e.message}}
   async function signup(name,email,password,handle){try{const d=await api('/api/auth/signup',{method:'POST',body:JSON.stringify({name,email,password,handle})});me=d.user;await reload();document.getElementById('authOverlay').classList.add('hidden');connectRealtime();showToast('Welcome to Nova')}catch(e){document.getElementById('authError').textContent=e.message}}
   document.getElementById('authForm').onsubmit=async e=>{e.preventDefault();document.getElementById('authError').textContent='';const mode=e.currentTarget.dataset.mode||'login';if(mode==='login')return login(document.getElementById('authEmail').value,document.getElementById('authPassword').value);return signup(document.getElementById('authName').value,document.getElementById('authEmail').value,document.getElementById('authPassword').value,document.getElementById('authHandle').value)};

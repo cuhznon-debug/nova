@@ -92,13 +92,20 @@ function cleanProfile(current, input = {}, uid) {
   if ('avatarPoster' in input) p.avatarPoster = p.avatar ? cleanMediaUrl(input.avatarPoster, uid, current.avatarPoster, { posterOnly: true }) : null;
   if ('banner' in input) { p.banner = cleanMediaUrl(input.banner, uid, current.banner); if (p.banner !== current.banner) p.bannerPoster = null; }
   if ('bannerPoster' in input) p.bannerPoster = p.banner ? cleanMediaUrl(input.bannerPoster, uid, current.bannerPoster, { posterOnly: true }) : null;
+  if ('backdrop' in input) { p.backdrop = cleanMediaUrl(input.backdrop, uid, current.backdrop); if (p.backdrop !== (current.backdrop || null)) p.backdropPoster = null; }
+  if ('backdropPoster' in input) p.backdropPoster = p.backdrop ? cleanMediaUrl(input.backdropPoster, uid, current.backdropPoster, { posterOnly: true }) : null;
   if ('handle' in input) p.handle = cleanHandle(input.handle) || current.handle;
   return p;
 }
 const SETTING_KEYS = ['notifications', 'online', 'sounds', 'compact', 'dark'];
-const cleanSettings = (current, input = {}) => {
+const HEX_KEYS = ['appAccent', 'appAccent2', 'appBgColor'];
+const cleanSettings = (current, input = {}, uid) => {
   const s = { ...current };
   for (const k of SETTING_KEYS) if (k in input) s[k] = !!input[k];
+  for (const k of HEX_KEYS) if (k in input) { if (input[k] == null || input[k] === '') delete s[k]; else if (/^#[0-9a-fA-F]{6}$/.test(String(input[k]))) s[k] = String(input[k]).toLowerCase(); else throw new Error('Pick a valid color.'); }
+  if ('appDim' in input) s.appDim = Math.max(0, Math.min(80, Math.round(Number(input.appDim) || 0)));
+  if ('appBg' in input) { const v = cleanMediaUrl(input.appBg, uid, current.appBg); if (v) { if (v !== current.appBg) s.appBgPoster = null; s.appBg = v; } else { delete s.appBg; delete s.appBgPoster; } }
+  if ('appBgPoster' in input && s.appBg) { const v = cleanMediaUrl(input.appBgPoster, uid, current.appBgPoster, { posterOnly: true }); if (v) s.appBgPoster = v; else delete s.appBgPoster; }
   return s;
 };
 const sessionMiddleware = session({
@@ -175,7 +182,7 @@ const presence=new Map();
 function publicUser(row){
   const p=json(row.profile_json,defaultProfile(row.id));
   const st=json(row.settings_json,defaultSettings());
-  return {id:row.id,name:p.name,handle:'@'+p.handle,bio:p.bio||'',tags:p.tags||[],accent:p.accent||'#8b5cf6',avatar:p.avatar||null,avatarPoster:p.avatarPoster||null,banner:p.banner||null,bannerPoster:p.bannerPoster||null,online:presence.has(row.id)&&st.online!==false};
+  return {id:row.id,name:p.name,handle:'@'+p.handle,bio:p.bio||'',tags:p.tags||[],accent:p.accent||'#8b5cf6',avatar:p.avatar||null,avatarPoster:p.avatarPoster||null,banner:p.banner||null,bannerPoster:p.bannerPoster||null,backdrop:p.backdrop||null,backdropPoster:p.backdropPoster||null,online:presence.has(row.id)&&st.online!==false};
 }
 function requireAuth(req,res,next){ if(!req.session.userId) return res.status(401).json({error:'Not authenticated'}); next(); }
 function getUser(userId){return db.prepare('SELECT * FROM users WHERE id=?').get(userId);}
@@ -191,7 +198,8 @@ function userState(userId){
   const requests=db.prepare("SELECT from_user FROM friend_requests WHERE to_user=? AND status='pending'").all(userId).map(x=>x.from_user);
   const sentRequests=db.prepare("SELECT to_user FROM friend_requests WHERE from_user=? AND status='pending'").all(userId).map(x=>x.to_user);
   const joinedGroups=db.prepare('SELECT group_id FROM group_members WHERE user_id=?').all(userId).map(x=>x.group_id);
-  return {profile,settings,friends,requests,sentRequests,joinedGroups,lastConversation:''};
+  const following=db.prepare('SELECT followee_id FROM follows WHERE follower_id=?').all(userId).map(x=>x.followee_id);
+  return {profile,settings,friends,requests,sentRequests,joinedGroups,following,lastConversation:''};
 }
 function bootstrap(userId){
   const row=getUser(userId); const state=userState(userId);
@@ -274,7 +282,7 @@ app.put('/api/profile',requireAuth,(req,res)=>{
   const pub=publicUser(getUser(u.id));for(const k of new Set([...presence.keys(),u.id]))broadcastToUser(k,{type:'profile_updated',user:pub});
   res.json({profile:p});
 });
-app.put('/api/settings',requireAuth,(req,res)=>{const u=getUser(req.session.userId);const s=cleanSettings(userState(u.id).settings,req.body||{});db.prepare('UPDATE users SET settings_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(JSON.stringify(s),u.id);broadcastPresence();res.json({settings:s});});
+app.put('/api/settings',requireAuth,(req,res)=>{const u=getUser(req.session.userId);let s;try{s=cleanSettings(userState(u.id).settings,req.body||{},u.id);}catch(e){return res.status(400).json({error:e.message});}db.prepare('UPDATE users SET settings_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(JSON.stringify(s),u.id);gcMedia(u.id,userState(u.id).profile);broadcastPresence();res.json({settings:s});});
 app.get('/api/friends/requests',requireAuth,(req,res)=>res.json({requests:db.prepare("SELECT id,from_user,to_user,created_at FROM friend_requests WHERE to_user=? AND status='pending' ORDER BY created_at").all(req.session.userId)}));
 app.post('/api/friends/request',requireAuth,friendLimiter,(req,res)=>{const from=req.session.userId,to=String(req.body?.userId||'');if(!getUser(to)||to===from)return res.status(400).json({error:'Invalid user.'});if(db.prepare('SELECT 1 FROM friendships WHERE user_id=? AND friend_id=?').get(from,to))return res.status(409).json({error:'Already friends.'});const reverse=db.prepare("SELECT id FROM friend_requests WHERE from_user=? AND to_user=? AND status='pending'").get(to,from);if(reverse){acceptFriend(from,to);return res.json({ok:true,status:'friends'});}try{db.prepare('INSERT INTO friend_requests(id,from_user,to_user,status) VALUES(?,?,?,?)').run(id('req'),from,to,'pending');broadcastToUser(to,{type:'friend_request',from:publicUser(getUser(from))});res.json({ok:true,status:'pending'});}catch{res.status(409).json({error:'Friend request already pending.'});}});
 function acceptFriend(a,b){const tx=db.transaction(()=>{db.prepare("UPDATE friend_requests SET status='accepted',updated_at=CURRENT_TIMESTAMP WHERE from_user=? AND to_user=?").run(b,a);db.prepare('INSERT OR IGNORE INTO friendships(user_id,friend_id) VALUES(?,?)').run(a,b);db.prepare('INSERT OR IGNORE INTO friendships(user_id,friend_id) VALUES(?,?)').run(b,a);});tx();}
@@ -463,7 +471,8 @@ function mp4Seconds(file) {
 }
 function mediaDirSize() { let t = 0; for (const f of fs.readdirSync(MEDIA_DIR)) { try { t += fs.statSync(path.join(MEDIA_DIR, f)).size; } catch {} } return t; }
 function gcMedia(uid, profile) {
-  const keep = new Set([profile.avatar, profile.avatarPoster, profile.banner, profile.bannerPoster].filter(Boolean).map(u => (MEDIA_URL_RE.exec(u) || [])[1]).filter(Boolean));
+  const st = json((getUser(uid) || {}).settings_json, {});
+  const keep = new Set([profile.avatar, profile.avatarPoster, profile.banner, profile.bannerPoster, profile.backdrop, profile.backdropPoster, st.appBg, st.appBgPoster].filter(Boolean).map(u => (MEDIA_URL_RE.exec(u) || [])[1]).filter(Boolean));
   for (const g of db.prepare('SELECT avatar,avatar_poster,banner,banner_poster FROM chat_groups').all())
     for (const u of [g.avatar, g.avatar_poster, g.banner, g.banner_poster]) { const id = u && (MEDIA_URL_RE.exec(u) || [])[1]; if (id) keep.add(id); }
   const rows = db.prepare("SELECT id,ext FROM media WHERE owner_id=? AND created_at < datetime('now','-15 minutes')").all(uid);
@@ -475,7 +484,7 @@ function gcMedia(uid, profile) {
 }
 app.post('/api/media', requireAuth, mediaLimiter, (req, res) => {
   const purpose = String(req.query.purpose || '');
-  if (!['avatar', 'banner', 'poster'].includes(purpose)) return res.status(400).json({ error: 'Unknown upload type.' });
+  if (!['avatar', 'banner', 'backdrop', 'poster'].includes(purpose)) return res.status(400).json({ error: 'Unknown upload type.' });
   const len = Number(req.headers['content-length'] || 0);
   const cap = purpose === 'poster' ? MEDIA_LIMITS.poster : MEDIA_LIMITS.video;
   if (!len) return res.status(411).json({ error: 'Upload size is required.' });
@@ -520,11 +529,45 @@ app.get('/media/:file', requireAuth, (req, res) => {
     headers: { 'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cross-Origin-Resource-Policy': 'same-origin' }
   }, err => { if (err && !res.headersSent) res.status(404).end(); });
 });
+db.exec(`CREATE TABLE IF NOT EXISTS follows (
+  follower_id TEXT NOT NULL, followee_id TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY(follower_id,followee_id),
+  FOREIGN KEY(follower_id) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY(followee_id) REFERENCES users(id) ON DELETE CASCADE);
+  CREATE INDEX IF NOT EXISTS idx_follows_followee ON follows(followee_id);`);
+const followLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 120, key: req => req.session?.userId || req.ip });
+const followCounts = (uid, me) => ({
+  followers: db.prepare('SELECT COUNT(*) c FROM follows WHERE followee_id=?').get(uid).c,
+  following: db.prepare('SELECT COUNT(*) c FROM follows WHERE follower_id=?').get(uid).c,
+  isFollowing: !!db.prepare('SELECT 1 FROM follows WHERE follower_id=? AND followee_id=?').get(me, uid),
+  followsYou: !!db.prepare('SELECT 1 FROM follows WHERE follower_id=? AND followee_id=?').get(uid, me),
+});
 app.get('/api/users/:id', requireAuth, (req, res) => {
   const row = getUser(req.params.id);
   if (!row) return res.status(404).json({ error: 'User not found.' });
   const friend = !!db.prepare('SELECT 1 FROM friendships WHERE user_id=? AND friend_id=?').get(req.session.userId, row.id);
-  res.json({ user: publicUser(row), friend, joined: row.created_at });
+  res.json({ user: publicUser(row), friend, joined: row.created_at, ...followCounts(row.id, req.session.userId) });
+});
+app.post('/api/follow/:id', requireAuth, followLimiter, (req, res) => {
+  const me = req.session.userId, row = getUser(req.params.id);
+  if (!row) return res.status(404).json({ error: 'User not found.' });
+  if (row.id === me) return res.status(400).json({ error: "You can't follow yourself." });
+  const r = db.prepare('INSERT OR IGNORE INTO follows(follower_id,followee_id) VALUES(?,?)').run(me, row.id);
+  if (r.changes) broadcastToUser(row.id, { type: 'followed', user: publicUser(getUser(me)) });
+  res.json(followCounts(row.id, me));
+});
+app.delete('/api/follow/:id', requireAuth, followLimiter, (req, res) => {
+  const me = req.session.userId;
+  db.prepare('DELETE FROM follows WHERE follower_id=? AND followee_id=?').run(me, String(req.params.id));
+  res.json(followCounts(String(req.params.id), me));
+});
+app.get('/api/users/:id/follows', requireAuth, (req, res) => {
+  const row = getUser(req.params.id);
+  if (!row) return res.status(404).json({ error: 'User not found.' });
+  const followers = req.query.type !== 'following';
+  const rows = db.prepare(followers
+    ? 'SELECT u.* FROM follows f JOIN users u ON u.id=f.follower_id WHERE f.followee_id=? ORDER BY f.created_at DESC LIMIT 200'
+    : 'SELECT u.* FROM follows f JOIN users u ON u.id=f.followee_id WHERE f.follower_id=? ORDER BY f.created_at DESC LIMIT 200').all(row.id);
+  res.json({ users: rows.map(publicUser) });
 });
 // ---------- chat attachments (photos, GIFs, files) and deleting messages ----------
 const ATT_DIR = path.join(DATA_DIR, 'attachments');
