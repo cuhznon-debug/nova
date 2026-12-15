@@ -299,7 +299,7 @@ function notifyGroup(gid,payload,extra=[]){
 app.post('/api/groups',requireAuth,groupLimiter,(req,res)=>{
   const uid=req.session.userId;
   const name=cleanText(req.body?.name,40), desc=cleanText(req.body?.desc,140), icon=cleanIcon(req.body?.icon);
-  if(name.length<2)return res.status(400).json({error:'Group name must be at least 2 characters.'});
+  if(name.length<1)return res.status(400).json({error:'Give your group a name.'});
   if(db.prepare('SELECT COUNT(*) c FROM chat_groups WHERE owner_id=?').get(uid).c>=20)return res.status(400).json({error:'You can own up to 20 groups.'});
   const gid=id('g');
   db.transaction(()=>{
