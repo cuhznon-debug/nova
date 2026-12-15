@@ -47,4 +47,5 @@ member removal, automated tests and error monitoring.
 - Links in messages ask "Open this link?" before opening.
 - Delete your own messages for everyone (🗑 on hover). Deleting a message also deletes its attached file.
 - Leave any group you joined from the group's side panel. Owners manage/transfer/delete instead.
+- Groups have a picture and banner just like profiles (photo, GIF or MP4/MOV up to 10 minutes), set by the owner in Manage group or when creating one. Anyone can open a group profile.
 - Files live in `$NOVA_DATA_DIR/attachments` and are only served to members of that conversation.

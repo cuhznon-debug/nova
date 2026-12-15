@@ -148,6 +148,9 @@ CREATE TABLE IF NOT EXISTS chat_groups (
 CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id,created_at);
 CREATE INDEX IF NOT EXISTS idx_requests_to ON friend_requests(to_user,status);
 `);
+for (const col of ['avatar','avatar_poster','banner','banner_poster']) {
+  if (!db.prepare('PRAGMA table_info(chat_groups)').all().some(c => c.name === col)) db.exec(`ALTER TABLE chat_groups ADD COLUMN ${col} TEXT`);
+}
 // The old built-in demo groups (anime, gaming, ...) no longer exist: remove their chats and memberships.
 db.exec(`
 DELETE FROM conversations WHERE type='group' AND group_id NOT IN (SELECT id FROM chat_groups);
@@ -199,7 +202,7 @@ function bootstrap(userId){
 const getGroup=gid=>db.prepare('SELECT * FROM chat_groups WHERE id=?').get(gid);
 function groupShape(g,counts){
   const n=counts?(counts[g.id]||0):db.prepare('SELECT COUNT(*) c FROM group_members WHERE group_id=?').get(g.id).c;
-  return {id:g.id,name:g.name,icon:g.icon,desc:g.description,members:n,ownerId:g.owner_id};
+  return {id:g.id,name:g.name,icon:g.icon,desc:g.description,members:n,ownerId:g.owner_id,avatar:g.avatar||null,avatarPoster:g.avatar_poster||null,banner:g.banner||null,bannerPoster:g.banner_poster||null,created:g.created_at};
 }
 function groupsWithCounts(){
   const counts=Object.fromEntries(db.prepare('SELECT group_id,COUNT(*) c FROM group_members GROUP BY group_id').all().map(r=>[r.group_id,r.c]));
@@ -296,15 +299,37 @@ function notifyGroup(gid,payload,extra=[]){
   const ids=new Set([...db.prepare('SELECT user_id FROM group_members WHERE group_id=?').all(gid).map(x=>x.user_id),...extra]);
   ids.forEach(u=>broadcastToUser(u,payload));
 }
+function cleanGroupMedia(cur, input, uid) {
+  const o = { avatar: cur.avatar || null, avatarPoster: cur.avatarPoster || null, banner: cur.banner || null, bannerPoster: cur.bannerPoster || null };
+  if ('avatar' in input) { o.avatar = cleanMediaUrl(input.avatar, uid, cur.avatar); if (o.avatar !== (cur.avatar || null)) o.avatarPoster = null; }
+  if ('avatarPoster' in input) o.avatarPoster = o.avatar ? cleanMediaUrl(input.avatarPoster, uid, cur.avatarPoster, { posterOnly: true }) : null;
+  if ('banner' in input) { o.banner = cleanMediaUrl(input.banner, uid, cur.banner); if (o.banner !== (cur.banner || null)) o.bannerPoster = null; }
+  if ('bannerPoster' in input) o.bannerPoster = o.banner ? cleanMediaUrl(input.bannerPoster, uid, cur.bannerPoster, { posterOnly: true }) : null;
+  return o;
+}
+app.put('/api/groups/:groupId',requireAuth,(req,res)=>{
+  const g=getGroup(req.params.groupId);if(!g)return res.status(404).json({error:'Group not found.'});
+  const uid=req.session.userId;
+  if(g.owner_id!==uid)return res.status(403).json({error:'Only the group owner can edit this group.'});
+  const b=req.body||{};
+  const desc='desc' in b?cleanText(b.desc,140):g.description;
+  const icon='icon' in b?cleanIcon(b.icon):g.icon;
+  let m;try{m=cleanGroupMedia({avatar:g.avatar,avatarPoster:g.avatar_poster,banner:g.banner,bannerPoster:g.banner_poster},b,uid);}catch(e){return res.status(400).json({error:e.message});}
+  db.prepare('UPDATE chat_groups SET description=?,icon=?,avatar=?,avatar_poster=?,banner=?,banner_poster=? WHERE id=?').run(desc,icon,m.avatar,m.avatarPoster,m.banner,m.bannerPoster,g.id);
+  gcMedia(uid,userState(uid).profile);
+  for(const u of new Set([...presence.keys(),uid]))broadcastToUser(u,{type:'groups_changed'});
+  res.json({group:groupShape(getGroup(g.id))});
+});
 app.post('/api/groups',requireAuth,groupLimiter,(req,res)=>{
   const uid=req.session.userId;
   const name=cleanText(req.body?.name,40), desc=cleanText(req.body?.desc,140), icon=cleanIcon(req.body?.icon);
   if(name.length<1)return res.status(400).json({error:'Give your group a name.'});
   if(db.prepare('SELECT 1 FROM chat_groups WHERE lower(name)=lower(?)').get(name))return res.status(409).json({error:'That group name is already taken. Try another.'});
   if(db.prepare('SELECT COUNT(*) c FROM chat_groups WHERE owner_id=?').get(uid).c>=20)return res.status(400).json({error:'You can own up to 20 groups.'});
+  let m;try{m=cleanGroupMedia({},req.body||{},uid);}catch(e){return res.status(400).json({error:e.message});}
   const gid=id('g');
   db.transaction(()=>{
-    db.prepare('INSERT INTO chat_groups(id,name,icon,description,owner_id) VALUES(?,?,?,?,?)').run(gid,name,icon,desc,uid);
+    db.prepare('INSERT INTO chat_groups(id,name,icon,description,owner_id,avatar,avatar_poster,banner,banner_poster) VALUES(?,?,?,?,?,?,?,?,?)').run(gid,name,icon,desc,uid,m.avatar,m.avatarPoster,m.banner,m.bannerPoster);
     db.prepare('INSERT INTO group_members(group_id,user_id) VALUES(?,?)').run(gid,uid);
     db.prepare('INSERT INTO conversations(id,type,group_id) VALUES(?,?,?)').run(`group_${gid}`,'group',gid);
   })();
@@ -348,6 +373,7 @@ app.delete('/api/groups/:groupId',requireAuth,(req,res)=>{
     db.prepare('DELETE FROM group_members WHERE group_id=?').run(g.id);
     db.prepare('DELETE FROM chat_groups WHERE id=?').run(g.id);
   })();
+  gcMedia(g.owner_id,userState(g.owner_id).profile);
   for(const u of new Set([...members,...presence.keys()])) broadcastToUser(u,{type:'groups_changed'});
   res.json({ok:true});
 });
@@ -438,6 +464,8 @@ function mp4Seconds(file) {
 function mediaDirSize() { let t = 0; for (const f of fs.readdirSync(MEDIA_DIR)) { try { t += fs.statSync(path.join(MEDIA_DIR, f)).size; } catch {} } return t; }
 function gcMedia(uid, profile) {
   const keep = new Set([profile.avatar, profile.avatarPoster, profile.banner, profile.bannerPoster].filter(Boolean).map(u => (MEDIA_URL_RE.exec(u) || [])[1]).filter(Boolean));
+  for (const g of db.prepare('SELECT avatar,avatar_poster,banner,banner_poster FROM chat_groups').all())
+    for (const u of [g.avatar, g.avatar_poster, g.banner, g.banner_poster]) { const id = u && (MEDIA_URL_RE.exec(u) || [])[1]; if (id) keep.add(id); }
   const rows = db.prepare("SELECT id,ext FROM media WHERE owner_id=? AND created_at < datetime('now','-15 minutes')").all(uid);
   for (const m of rows) {
     if (keep.has(m.id)) continue;

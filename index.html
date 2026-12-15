@@ -103,6 +103,8 @@ button{cursor:pointer;color:inherit}
 .danger{background:#3b1220;border:1px solid #7f1d3a;color:#fda4af;border-radius:12px;padding:10px 14px;font-weight:700;cursor:pointer}.danger:hover{background:#4a1628}
 .field select{width:100%;background:#0d1120;border:1px solid var(--border);border-radius:12px;padding:12px;color:#fff;font:inherit}
 .group-meta{margin:8px 0 12px;font-size:12px;color:#8d95aa}.group-actions{display:flex;gap:8px;flex-wrap:wrap}.modal p.note{margin:6px 0 10px;font-size:12px;color:#8d95aa;line-height:1.5}
+.group-banner{height:64px;margin:-18px -18px 0;border-radius:18px 18px 0 0;background-size:cover}.card .group-icon{margin-top:-26px;position:relative;background-size:cover}
+.mp-row{display:flex;align-items:center;gap:12px}.mp-thumb{border-radius:14px;border:1px solid var(--border);flex:none}.mp-thumb.sq{width:64px;height:64px}.mp-thumb.wide{width:128px;height:44px}.mp-btns{display:flex;gap:8px;flex-wrap:wrap}
 .media-fill{position:absolute;inset:0;overflow:hidden;border-radius:inherit}.media-fill video,.media-fill img{width:100%;height:100%;object-fit:cover;display:block}
 #profilePage .profile-main .avatar{position:relative;overflow:hidden}.media-hint{font-size:12px;color:#8d95aa;margin:12px 0 0;line-height:1.5}
 .modal.profile-modal{width:min(640px,100%);padding:0;overflow:hidden;max-height:92vh;overflow-y:auto}
@@ -525,6 +527,9 @@ updateProfileUI();
   const _apv=applyProfileVisuals;applyProfileVisuals=function(){_apv();paintOwnMedia()};
   function bannerCss(u){const b=stillUrl(u.banner,u.bannerPoster);const a=/^#[0-9a-fA-F]{6}$/.test(u.accent||'')?u.accent:'#8b5cf6';return b?`url('${b}') center/cover`:`linear-gradient(135deg,${a}66,#154c72 55%,#11182c)`}
   function avatarFor(id,cls='sm',click=false){const u=user(id);const av=stillUrl(u.avatar,u.avatarPoster);return `<div class="avatar ${cls}"${click?` data-profile="${esc(id)}"`:''} style="${click?'cursor:pointer;':''}background:${av?`url('${av}') center/cover`:'linear-gradient(135deg,#7c3aed,#0ea5e9)'};position:relative">${av?'':esc(u.initial||u.name?.[0]||'N')}${u.online&&cls!=='lg'?'<i class="status-dot"></i>':''}</div>`}
+  function gAvBg(g){const a=g&&stillUrl(g.avatar,g.avatarPoster);return a?`url('${a}') center/cover`:'linear-gradient(135deg,#6d42d8,#1e9bc7)'}
+  function gAvTxt(g){return g&&stillUrl(g.avatar,g.avatarPoster)?'':esc(g?.icon||'✦')}
+  function gBannerCss(g){const b=g&&stillUrl(g.banner,g.bannerPoster);return b?`url('${b}') center/cover`:'linear-gradient(135deg,#27184e,#154c72 55%,#11182c)'}
   function showEmptyChat(){
     selected=null;const q=id=>document.getElementById(id);
     q('headerAvatar').textContent='✦';q('headerAvatar').style.background='linear-gradient(135deg,#6d42d8,#1e9bc7)';
@@ -543,7 +548,7 @@ updateProfileUI();
     const q=filter.toLowerCase();
     const dms=state.conversations.filter(c=>c.type==='dm'&&((user(c.user).name+' '+user(c.user).handle).toLowerCase().includes(q)));
     document.getElementById('conversationList').innerHTML=dms.map(c=>{const u=user(c.user),last=c.messages.at(-1);return `<div class="conv ${selected===c.id?'active':''}" data-conv="${c.id}">${avatarFor(c.user)}<div class="conv-info"><div class="conv-top"><span class="conv-name">${esc(u.name)}</span><span class="time">${esc(fmtT(last?.[2]))}</span></div><div class="preview">${esc(previewOf(last))}</div></div></div>`}).join('');
-    document.getElementById('groupList').innerHTML=state.conversations.filter(c=>c.type==='group').map(c=>{const g=state.groups.find(x=>x.id===c.id)||groups.find(x=>x.id===c.id),last=c.messages.at(-1);return `<div class="conv ${selected===c.id?'active':''}" data-conv="${c.id}"><div class="avatar sm" style="background:linear-gradient(135deg,#6d42d8,#1e9bc7)">${g?.icon||'✦'}</div><div class="conv-info"><div class="conv-top"><span class="conv-name">${esc(g?.name||c.name||c.id)}</span><span class="time">${esc(fmtT(last?.[2]))}</span></div><div class="preview">${esc(previewOf(last))}</div></div></div>`}).join('');
+    document.getElementById('groupList').innerHTML=state.conversations.filter(c=>c.type==='group').map(c=>{const g=state.groups.find(x=>x.id===c.id)||groups.find(x=>x.id===c.id),last=c.messages.at(-1);return `<div class="conv ${selected===c.id?'active':''}" data-conv="${c.id}"><div class="avatar sm" style="background:${gAvBg(g)}">${gAvTxt(g)}</div><div class="conv-info"><div class="conv-top"><span class="conv-name">${esc(g?.name||c.name||c.id)}</span><span class="time">${esc(fmtT(last?.[2]))}</span></div><div class="preview">${esc(previewOf(last))}</div></div></div>`}).join('');
     document.querySelectorAll('[data-conv]').forEach(x=>x.onclick=()=>selectConversation(x.dataset.conv));
   };
   window.selectConversation=function(id){selected=id;const c=state.conversations.find(x=>x.id===id);if(!c)return;document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));document.getElementById('messagesPage').classList.add('active');document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page==='messages'));const g=state.groups.find(x=>x.id===id),u=c.type==='dm'?user(c.user):null;document.getElementById('headerAvatar').textContent=c.type==='group'?(g?.icon||'✦'):(u?.initial||'N');document.getElementById('headerAvatar').style.background=c.type==='group'?'linear-gradient(135deg,#6d42d8,#1e9bc7)':(u?.gradient||'linear-gradient(135deg,#7c3aed,#0ea5e9)');document.getElementById('headerName').textContent=c.type==='group'?(g?.name||c.name):u.name;document.getElementById('headerSub').textContent=c.type==='group'?`${g?.members||0} member${g?.members===1?'':'s'}`:(u.online?'Online now':'Last seen recently');document.getElementById('composer').placeholder=`Message ${c.type==='group'?(g?.name||c.name):u.name}...`;document.getElementById('composer').disabled=false;renderMessages();renderConversations(document.getElementById('chatSearch')?.value||'');renderRight();document.getElementById('sidebar').classList.remove('open');};
@@ -569,12 +574,13 @@ updateProfileUI();
     return `<a class="att-file" href="${esc(a.url)}" download="${esc(a.name)}"><span class="att-ico">📎</span><span class="att-meta"><b>${esc(a.name)}</b><i>${fmtSize(a.size||0)} · Download</i></span></a>`;
   }
   window.renderMessages=function(){const c=state.conversations.find(x=>x.id===selected);if(!c)return;document.getElementById('messages').innerHTML='<div class="day">Today</div>'+c.messages.map(m=>{const u=user(m[0]),mine=m[0]===me.id;return `<div class="message ${mine?'mine':''}">${avatarFor(m[0],'sm',true)}<div class="bubble-wrap"><div class="meta"><strong data-profile="${esc(m[0])}" style="cursor:pointer">${esc(u.name)}</strong><span>${esc(fmtT(m[2]))}</span>${mine&&m[3]?`<button class="msg-del" data-del="${esc(m[3])}" title="Delete for everyone" aria-label="Delete message">🗑</button>`:''}</div><div class="bubble">${attHtml(m[4])}${m[1]?`<div>${linkify(m[1])}</div>`:''}</div></div></div>`}).join('');document.getElementById('messages').scrollTop=document.getElementById('messages').scrollHeight;};
-  window.renderRight=function(){const c=state.conversations.find(x=>x.id===selected);if(!c)return;const title=document.getElementById('rightTitle'),content=document.getElementById('rightContent');if(c.type==='group'){const g=state.groups.find(x=>x.id===c.id);title.textContent='Group';content.innerHTML=`<div class="profile-mini"><div class="banner-mini"></div><div class="avatar" style="background:linear-gradient(135deg,#6d42d8,#1e9bc7);margin:auto;position:relative">${g?.icon||'✦'}</div><h3>${esc(g?.name||c.name)}</h3><div class="handle">${g?.members||0} members</div><div class="bio">${esc(g?.desc||'')}</div><div class="tags"><span class="tag">Owner: ${esc(user(g?.ownerId).name)}</span><span class="tag">Public</span></div></div>`}else{const u=user(c.user);title.textContent='About';content.innerHTML=`<div class="profile-mini"><div class="banner-mini"></div>${avatarFor(c.user,'lg')}<h3>${esc(u.name)}</h3><div class="handle">${esc(u.handle)}</div><div class="bio">${esc(u.bio||'')}</div><div class="tags"><span class="tag">${state.friends.includes(c.user)?'Friend':'Nova member'}</span><span class="tag">${u.online?'Online':'Offline'}</span></div></div>`}};
+  window.renderRight=function(){const c=state.conversations.find(x=>x.id===selected);if(!c)return;const title=document.getElementById('rightTitle'),content=document.getElementById('rightContent');if(c.type==='group'){const g=state.groups.find(x=>x.id===c.id);title.textContent='Group';content.innerHTML=`<div class="profile-mini"><div class="banner-mini" style="background:${gBannerCss(g)}"></div><div class="avatar" style="background:${gAvBg(g)};margin:auto;position:relative">${gAvTxt(g)}</div><h3>${esc(g?.name||c.name)}</h3><div class="handle">${g?.members||0} members</div><div class="bio">${esc(g?.desc||'')}</div><div class="tags"><span class="tag">Owner: ${esc(user(g?.ownerId).name)}</span><span class="tag">Public</span></div></div>`}else{const u=user(c.user);title.textContent='About';content.innerHTML=`<div class="profile-mini"><div class="banner-mini"></div>${avatarFor(c.user,'lg')}<h3>${esc(u.name)}</h3><div class="handle">${esc(u.handle)}</div><div class="bio">${esc(u.bio||'')}</div><div class="tags"><span class="tag">${state.friends.includes(c.user)?'Friend':'Nova member'}</span><span class="tag">${u.online?'Online':'Offline'}</span></div></div>`}};
   const _sel=window.selectConversation;
   window.selectConversation=function(id){
     _sel(id);const c=state.conversations.find(x=>x.id===id);
     const ha=document.getElementById('headerAvatar'),hi=document.querySelector('.header-info');
-    [ha,hi].forEach(el=>{if(c&&c.type==='dm'){el.dataset.profile=c.user;el.style.cursor='pointer'}else{delete el.dataset.profile;el.style.cursor=''}});
+    [ha,hi].forEach(el=>{delete el.dataset.gprofile;if(c&&c.type==='dm'){el.dataset.profile=c.user;el.style.cursor='pointer'}else if(c&&c.type==='group'){delete el.dataset.profile;el.dataset.gprofile=c.id;el.style.cursor='pointer'}else{delete el.dataset.profile;el.style.cursor=''}});
+    if(c&&c.type==='group'){const g=state.groups.find(x=>x.id===c.id);ha.style.background=gAvBg(g);ha.textContent=g&&stillUrl(g.avatar,g.avatarPoster)?'':(g?.icon||'✦')}
     if(c&&c.type==='dm'){const av=stillUrl(user(c.user).avatar,user(c.user).avatarPoster);if(av){ha.style.background=`url('${av}') center/cover`;ha.textContent=''}}
   };
   const _rr=window.renderRight;
@@ -696,7 +702,7 @@ updateProfileUI();
   window.renderRight=function(){
     _rr2();const c=state.conversations.find(x=>x.id===selected);
     if(c&&c.type==='group'){const g=state.groups.find(x=>x.id===c.id),pm=document.querySelector('#rightContent .profile-mini');
-      if(pm&&g)pm.insertAdjacentHTML('beforeend',g.ownerId===me.id?`<button class="secondary" data-manage-group="${esc(g.id)}" style="margin-top:12px">Manage group</button>`:`<button class="danger" data-leave-group="${esc(g.id)}" style="margin-top:12px">Leave group</button>`)}
+      if(pm&&g)pm.insertAdjacentHTML('beforeend',`<button class="secondary" data-gprofile="${esc(g.id)}" style="margin-top:12px">View group profile</button>`+(g.ownerId===me.id?`<button class="secondary" data-manage-group="${esc(g.id)}" style="margin-top:12px">Manage group</button>`:`<button class="danger" data-leave-group="${esc(g.id)}" style="margin-top:12px">Leave group</button>`))}
   };
   document.addEventListener('click',async e=>{
     const l=e.target.closest('[data-leave-group]');
@@ -713,19 +719,63 @@ updateProfileUI();
     if(onMount)onMount(b);
   }
   function closeGroupModal(){document.getElementById('groupModal')?.classList.remove('open')}
+  function viewGroup(gid){
+    const g=state.groups.find(x=>x.id===gid);if(!g)return;
+    const joined=state.joinedGroups.includes(g.id),owner=g.ownerId===me.id;
+    const since=g.created?new Date(g.created.replace(' ','T')+'Z').toLocaleDateString(undefined,{month:'long',year:'numeric'}):'';
+    const actions=(joined?`<button class="primary" data-gact="open">Open chat</button>`:`<button class="primary" data-gact="join">Join group</button>`)+(owner?`<button class="secondary" data-gact="manage">Manage group</button>`:joined?`<button class="secondary" data-gact="leave">Leave group</button>`:'');
+    let b=document.getElementById('profileModal');
+    if(!b){b=document.createElement('div');b.className='modal-back';b.id='profileModal';document.body.appendChild(b);b.addEventListener('click',e=>{if(e.target===b)closeProfileModal()})}
+    b.innerHTML=`<div class="modal profile-modal"><div class="pm-banner">${okMedia(g.banner)?`<div class="media-fill">${mediaTag(g.banner,g.bannerPoster)}</div>`:''}<button class="pm-close" data-x aria-label="Close">×</button></div>
+      <div class="pm-body"><div class="pm-avatar">${okMedia(g.avatar)?`<div class="media-fill">${mediaTag(g.avatar,g.avatarPoster)}</div>`:esc(g.icon||'✦')}</div>
+      <div class="pm-name">${esc(g.name)}</div>
+      <div class="pm-handle">Group · ${g.members} member${g.members===1?'':'s'}</div>
+      ${g.desc?`<div class="pm-bio">${esc(g.desc)}</div>`:''}
+      <div class="tags"><span class="tag">${owner?'You own this group':'Owner: '+esc(user(g.ownerId).name)}</span><span class="tag">Public</span></div>
+      ${since?`<div class="pm-joined">Created ${esc(since)}</div>`:''}
+      <div class="pm-actions">${actions}</div></div></div>`;
+    b.classList.add('open');b.querySelectorAll('[data-x]').forEach(x=>x.onclick=closeProfileModal);
+    const act=n=>b.querySelector(`[data-gact="${n}"]`);
+    if(act('open'))act('open').onclick=()=>{closeProfileModal();selectConversation(g.id)};
+    if(act('manage'))act('manage').onclick=()=>{closeProfileModal();showManageGroup(g.id)};
+    if(act('join'))act('join').onclick=async()=>{try{await api(`/api/groups/${encodeURIComponent(g.id)}/join`,{method:'POST'});closeProfileModal();await reload();showToast('Joined group')}catch(e){showToast(e.message)}};
+    if(act('leave'))act('leave').onclick=async()=>{if(!confirm(`Leave "${g.name}"? You can join again later.`))return;try{await api(`/api/groups/${encodeURIComponent(g.id)}/join`,{method:'DELETE'});closeProfileModal();await reload();showToast('You left the group')}catch(e){showToast(e.message)}};
+  }
+  document.addEventListener('click',e=>{
+    const t=e.target.closest('[data-gprofile]');if(!t)return;
+    const inner=e.target.closest('button,a,input,select,textarea');if(inner&&!inner.hasAttribute('data-gprofile'))return;
+    viewGroup(t.dataset.gprofile);
+  });
+  function mediaPicker(label,key,cur,poster){
+    return `<div class="field"><label>${label}</label><div class="mp-row"><div class="mp-thumb ${key==='avatar'?'sq':'wide'}" id="mp_${key}" style="background:${okMedia(cur)?`url('${stillUrl(cur,poster)||''}') center/cover`:'#1a2036'}"></div><div class="mp-btns"><button type="button" class="secondary" id="mpPick_${key}">${okMedia(cur)?'Change':'Upload'}</button>${okMedia(cur)?`<button type="button" class="secondary" id="mpDel_${key}">Remove</button>`:''}</div><input type="file" id="mpFile_${key}" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime,.mp4,.mov" hidden></div><p class="note">${key==='avatar'?'Photo, GIF or video up to 10 minutes.':'Photo, GIF or video up to 10 minutes. It plays on the group profile.'}</p></div>`;
+  }
+  function wireMediaPicker(b,key,onResult,onRemove){
+    const f=b.querySelector('#mpFile_'+key),pick=b.querySelector('#mpPick_'+key),del=b.querySelector('#mpDel_'+key);
+    pick.onclick=()=>f.click();
+    if(del)del.onclick=()=>onRemove();
+    f.onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;
+      try{const r=await pickMedia(file,key);await onResult(r)}catch(err){showToast(err.message)}finally{setUploadStatus('')}};
+  }
   function showCreateGroup(){
     openGroupModal(`<div class="modal-head"><h2>Create a group</h2><button class="close" data-x>×</button></div>
       <div class="form">
         <div class="field"><label>GROUP NAME</label><input id="gName" maxlength="40" placeholder="e.g. Movie Night" autocomplete="off"></div>
         <div class="field"><label>DESCRIPTION</label><textarea id="gDesc" maxlength="140" placeholder="What is this group about?"></textarea></div>
         <div class="field"><label>ICON (one emoji or symbol)</label><input id="gIcon" maxlength="4" placeholder="✦" autocomplete="off"></div>
+        ${mediaPicker('GROUP PICTURE (OPTIONAL)','avatar',null)}${mediaPicker('GROUP BANNER (OPTIONAL)','banner',null)}
         <p class="note">Anyone on Nova can find and join your group. You'll be the owner: only you can delete it or hand it to someone else.</p>
       </div>
       <div class="modal-actions"><button class="secondary" data-x>Cancel</button><button class="primary" id="gCreate">Create group</button></div>`,b=>{
-      const name=b.querySelector('#gName');name.focus();
+      const name=b.querySelector('#gName');name.focus();const med={};
+      for(const key of ['avatar','banner']){
+        wireMediaPicker(b,key,async r=>{med[key]=r;const t=b.querySelector('#mp_'+key);const u=stillUrl(r.url,r.poster);t.style.background=u?`url('${u}') center/cover`:'#2a3358';showToast(key==='avatar'?'Picture ready':'Banner ready')},()=>{});
+      }
       b.querySelector('#gCreate').onclick=async ev=>{
         const btn=ev.currentTarget;btn.disabled=true;
-        try{await api('/api/groups',{method:'POST',body:JSON.stringify({name:name.value,desc:b.querySelector('#gDesc').value,icon:b.querySelector('#gIcon').value})});closeGroupModal();await reload();showToast('Group created')}
+        const body={name:name.value,desc:b.querySelector('#gDesc').value,icon:b.querySelector('#gIcon').value};
+        if(med.avatar){body.avatar=med.avatar.url;body.avatarPoster=med.avatar.poster}
+        if(med.banner){body.banner=med.banner.url;body.bannerPoster=med.banner.poster}
+        try{await api('/api/groups',{method:'POST',body:JSON.stringify(body)});closeGroupModal();await reload();showToast('Group created')}
         catch(e){showToast(e.message)}finally{btn.disabled=false}
       };
     });
@@ -736,10 +786,18 @@ updateProfileUI();
     const others=info.members.filter(m=>m.id!==me.id);
     openGroupModal(`<div class="modal-head"><h2>Manage ${esc(g.name)}</h2><button class="close" data-x>×</button></div>
       <div class="form">
+        <div class="field"><label>DESCRIPTION</label><textarea id="gmDesc" maxlength="140">${esc(g.desc||'')}</textarea></div>
+        <div class="field"><label>ICON (one emoji or symbol)</label><input id="gmIcon" maxlength="4" value="${esc(g.icon||'')}" autocomplete="off"></div>
+        ${mediaPicker('GROUP PICTURE','avatar',g.avatar,g.avatarPoster)}${mediaPicker('GROUP BANNER','banner',g.banner,g.bannerPoster)}
+        <button class="primary" id="gmSave" style="margin-bottom:6px">Save group details</button>
         <div class="field"><label>TRANSFER OWNERSHIP</label>${others.length?`<select id="gOwner">${others.map(m=>`<option value="${esc(m.id)}">${esc(m.name)} (${esc(m.handle)})</option>`).join('')}</select><p class="note">The new owner will be able to delete the group or transfer it again. You'll stay a member.</p><button class="secondary" id="gTransfer">Transfer group</button>`:`<p class="note">Nobody else has joined yet. Once someone joins, you can hand the group over to them.</p>`}</div>
         <div class="field"><label>DELETE GROUP</label><p class="note">Permanently deletes the group and all of its messages for everyone. This can't be undone.</p><button class="danger" id="gDelete">Delete group</button></div>
       </div>
       <div class="modal-actions"><button class="secondary" data-x>Close</button></div>`,b=>{
+      const saveG=async(body,msg)=>{const d=await api(`/api/groups/${encodeURIComponent(gid)}`,{method:'PUT',body:JSON.stringify(body)});Object.assign(g,d.group);await reload();showManageGroup(gid);showToast(msg)};
+      b.querySelector('#gmSave').onclick=async()=>{try{await saveG({desc:b.querySelector('#gmDesc').value,icon:b.querySelector('#gmIcon').value},'Group updated')}catch(e){showToast(e.message)}};
+      wireMediaPicker(b,'avatar',async r=>{setUploadStatus('Saving…');await saveG({avatar:r.url,avatarPoster:r.poster},'Group picture saved')},async()=>{try{await saveG({avatar:null,avatarPoster:null},'Group picture removed')}catch(e){showToast(e.message)}});
+      wireMediaPicker(b,'banner',async r=>{setUploadStatus('Saving…');await saveG({banner:r.url,bannerPoster:r.poster},'Group banner saved')},async()=>{try{await saveG({banner:null,bannerPoster:null},'Group banner removed')}catch(e){showToast(e.message)}});
       const t=b.querySelector('#gTransfer');
       if(t)t.onclick=async()=>{
         const sel=b.querySelector('#gOwner'),name=sel.options[sel.selectedIndex].text;
@@ -756,7 +814,7 @@ updateProfileUI();
     const grid=document.getElementById('groupsGrid');
     grid.innerHTML=state.groups.length?state.groups.map(g=>{
       const joined=state.joinedGroups.includes(g.id),owner=g.ownerId===me?.id;
-      return `<div class="card"><div class="group-icon">${esc(g.icon)}</div><h3>${esc(g.name)}</h3><p>${esc(g.desc)||'No description yet.'}</p><div class="group-meta">${owner?'You own this group':'Created by '+esc(user(g.ownerId).name)} · ${g.members} member${g.members===1?'':'s'}</div><div class="group-actions">${joined?`<button class="secondary" data-open="${esc(g.id)}">Open chat</button>`:''}${owner?`<button class="secondary" data-manage="${esc(g.id)}">Manage</button>`:joined?`<button class="secondary" data-leave="${esc(g.id)}">Leave</button>`:`<button class="primary" data-join="${esc(g.id)}">Join</button>`}</div></div>`;
+      return `<div class="card" data-gprofile="${esc(g.id)}" style="cursor:pointer"><div class="group-banner" style="background:${gBannerCss(g)}"></div><div class="group-icon" style="background:${gAvBg(g)}">${gAvTxt(g)}</div><h3>${esc(g.name)}</h3><p>${esc(g.desc)||'No description yet.'}</p><div class="group-meta">${owner?'You own this group':'Created by '+esc(user(g.ownerId).name)} · ${g.members} member${g.members===1?'':'s'}</div><div class="group-actions">${joined?`<button class="secondary" data-open="${esc(g.id)}">Open chat</button>`:''}${owner?`<button class="secondary" data-manage="${esc(g.id)}">Manage</button>`:joined?`<button class="secondary" data-leave="${esc(g.id)}">Leave</button>`:`<button class="primary" data-join="${esc(g.id)}">Join</button>`}</div></div>`;
     }).join(''):'<div class="empty-social">No groups yet. Create the first one!</div>';
     grid.querySelectorAll('[data-join],[data-leave]').forEach(b=>b.onclick=async()=>{
       const join=!!b.dataset.join,gid=b.dataset.join||b.dataset.leave;
