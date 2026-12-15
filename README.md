@@ -51,3 +51,10 @@ member removal, automated tests and error monitoring.
 - Files live in `$NOVA_DATA_DIR/attachments` and are only served to members of that conversation.
 - Follow people (followers and following counts on every profile). Profiles support any accent color and a backdrop picture/GIF/video behind the profile. Settings > Appearance changes the whole app: colors, background picture and darkness.
 - Group owners can add extra text channels (Manage group > Channels); each has its own messages.
+
+## Voice channels and screen sharing
+
+Group owners can add voice channels (Manage group > Channels); new groups get a "Voice" channel automatically. Anyone in the group can click a voice channel to join, mute, share their screen and leave. Up to 8 people per channel. Audio and screens go directly between people (WebRTC); the server only introduces them (`voice.js`).
+
+The default setup uses free public STUN servers. Most networks work, but some strict firewalls or mobile networks need a TURN relay. To use one, set the `NOVA_ICE_SERVERS` environment variable to a JSON list, for example:
+`[{"urls":["stun:stun.l.google.com:19302"]},{"urls":"turn:your.turn.host:3478","username":"user","credential":"pass"}]`

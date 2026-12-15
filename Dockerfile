@@ -2,7 +2,7 @@ FROM node:22-bookworm-slim
 WORKDIR /app
 COPY package*.json ./
 RUN npm install --omit=dev
-COPY server.js index.html ./
+COPY server.js voice.js index.html ./
 ENV NODE_ENV=production \
     PORT=3000 \
     NOVA_DATA_DIR=/var/data

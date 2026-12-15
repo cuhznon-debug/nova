@@ -118,6 +118,15 @@ button{cursor:pointer;color:inherit}
 .ap-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.ap-row label{font-size:12px;color:#aeb5c9;display:flex;align-items:center;gap:8px}
 input[type=color]{width:42px;height:34px;padding:2px;border-radius:10px;border:1px solid var(--border);background:#0d1120;cursor:pointer}
 .conv.chan{margin-left:14px;padding:7px 10px;min-height:0}.conv.chan .hash{width:22px;text-align:center;color:#8d95aa;font-weight:700;flex:none}.conv.chan .conv-info{min-width:0}
+.voice-users{margin:2px 0 0 36px;font-size:11px;color:#8dd9b0;display:flex;flex-direction:column;gap:2px}.conv.chan.in-voice .conv-name{color:#8dd9b0}
+#voiceDock{position:fixed;left:84px;bottom:14px;width:274px;background:#111525;border:1px solid rgba(56,217,150,.35);border-radius:16px;padding:12px;z-index:30;box-shadow:0 18px 50px rgba(0,0,0,.45);display:none}#voiceDock.on{display:block}
+#voiceDock .vd-title{font-size:12px;color:#8dd9b0;font-weight:700;margin-bottom:8px;display:flex;justify-content:space-between;gap:8px}#voiceDock .vd-title span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vd-people{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.vchip{position:relative;display:flex;flex-direction:column;align-items:center;width:46px;font-size:10px;color:#aeb5c9;gap:3px}.vchip .avatar{border:2px solid transparent;transition:.12s}.vchip.speaking .avatar{border-color:#38d996;box-shadow:0 0 0 3px rgba(56,217,150,.25)}.vchip.muted:after{content:"🔇";position:absolute;top:-4px;right:0;font-size:11px}.vchip.conn .avatar{opacity:.5}.vchip span{max-width:46px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vd-btns{display:flex;gap:6px;flex-wrap:wrap}.vd-btns button{flex:1;min-width:70px;padding:8px 6px;border-radius:11px;border:1px solid var(--border);background:#1a2036;font-size:12px;font-weight:600}.vd-btns button.on{background:#3b1220;color:#fda4af}.vd-btns button.leave{background:#3b1220;color:#fda4af;flex:0 0 auto}.vd-btns button[disabled]{opacity:.45;cursor:not-allowed}
+.vd-note{font-size:11px;color:#8d95aa;margin-top:8px}
+#voiceStage{position:fixed;right:300px;bottom:14px;width:min(420px,calc(100vw - 400px));max-height:60vh;overflow:auto;display:none;flex-direction:column;gap:8px;z-index:29}#voiceStage.on{display:flex}
+.vtile{position:relative;background:#000;border:1px solid var(--border);border-radius:14px;overflow:hidden;cursor:pointer}.vtile video{width:100%;display:block;max-height:34vh;object-fit:contain;background:#000}.vtile span{position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.6);padding:3px 9px;border-radius:9px;font-size:11px}
+@media(max-width:900px){#voiceDock{left:10px;right:10px;width:auto;bottom:74px}#voiceStage{left:10px;right:10px;width:auto;bottom:210px}}
 .media-fill{position:absolute;inset:0;overflow:hidden;border-radius:inherit}.media-fill video,.media-fill img{width:100%;height:100%;object-fit:cover;display:block}
 #profilePage .profile-main .avatar{position:relative;overflow:hidden}.media-hint{font-size:12px;color:#8d95aa;margin:12px 0 0;line-height:1.5}
 .modal.profile-modal{width:min(640px,100%);padding:0;overflow:hidden;max-height:92vh;overflow-y:auto}
@@ -529,7 +538,7 @@ updateProfileUI();
   function hydrate(d){
     me=d.user; state.users={}; (d.users||[]).forEach(u=>state.users[u.id]={...u,initial:(u.name||'N')[0].toUpperCase(),gradient:`linear-gradient(135deg,${u.accent||'#7c3aed'},#0ea5e9)`});
     if(me && !state.users[me.id]) state.users[me.id]={id:me.id,name:'Nova User',handle:'@nova',initial:'N',accent:'#8b5cf6'};
-    state.profile=clone(d.state?.profile||{});state.friends=clone(d.state?.friends||[]);state.requests=clone(d.state?.requests||[]);state.sentRequests=clone(d.state?.sentRequests||[]);state.joinedGroups=clone(d.state?.joinedGroups||[]);state.settings=clone(d.state?.settings||{});state.conversations=clone(d.conversations||[]);state.groups=clone(d.groups||groups);state.channels=clone(d.channels||[]);
+    state.profile=clone(d.state?.profile||{});state.friends=clone(d.state?.friends||[]);state.requests=clone(d.state?.requests||[]);state.sentRequests=clone(d.state?.sentRequests||[]);state.joinedGroups=clone(d.state?.joinedGroups||[]);state.settings=clone(d.state?.settings||{});state.conversations=clone(d.conversations||[]);state.groups=clone(d.groups||groups);state.channels=clone(d.channels||[]);state.voiceUsers=clone(d.voice||{});
     profile=clone(state.profile);profileAccent=profile.accent||'#8b5cf6';profileAvatar=profile.avatar||null;profileBanner=profile.banner||null;
     friends=state.friends;requests=state.requests;sentRequests=state.sentRequests;window.novaJoinedGroups=state.joinedGroups;
     Object.assign(users,state.users); users.edwin={...(users.edwin||{}),...(state.users[me.id]||{}),name:state.profile.name,handle:'@'+state.profile.handle,initial:(state.profile.name||'N')[0].toUpperCase()};
@@ -568,7 +577,7 @@ updateProfileUI();
     if(keepPage&&keepPage!=='messagesPage'){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===keepPage));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page+'Page'===keepPage));}}
   function channelRows(gid){
     return (state.channels||[]).filter(ch=>ch.groupId===gid).map(ch=>{
-      if(ch.kind==='voice')return `<div class="conv chan" data-voice="${esc(ch.id)}"><span class="hash">🔊</span><div class="conv-info"><div class="conv-top"><span class="conv-name">${esc(ch.name)}</span></div></div></div>`;
+      if(ch.kind==='voice'){const who=(state.voiceUsers||{})[ch.id]||[];return `<div class="conv chan ${Voice?.ch===ch.id?'active in-voice':''}" data-voice="${esc(ch.id)}"><span class="hash">🔊</span><div class="conv-info"><div class="conv-top"><span class="conv-name">${esc(ch.name)}</span></div>${who.length?`<div class="voice-users">${who.map(u=>`<span>● ${esc(user(u).name)}</span>`).join('')}</div>`:''}</div></div>`}
       const cid='chan_'+ch.id;return `<div class="conv chan ${selected===cid?'active':''}" data-conv="${esc(cid)}"><span class="hash">#</span><div class="conv-info"><div class="conv-top"><span class="conv-name">${esc(ch.name)}</span></div></div></div>`}).join('');
   }
   window.renderConversations=function(filter=''){
@@ -805,7 +814,131 @@ updateProfileUI();
     if(onMount)onMount(b);
   }
   function closeGroupModal(){document.getElementById('groupModal')?.classList.remove('open')}
-  const VOICE_UI=false;
+  const VOICE_UI=true;
+  // ===== Voice channels: audio + screen sharing, peer-to-peer over WebRTC =====
+  var Voice={ch:null,self:null,peers:new Map(),local:null,screen:null,muted:false,ice:[],ac:null,an:new Map(),timer:null,joining:false,tiles:new Map()};
+  const wsSend=o=>{if(ws&&ws.readyState===1){ws.send(JSON.stringify(o));return true}return false};
+  const sendSignal=(to,data)=>wsSend({type:'voice_signal',to,data});
+  function voiceChan(){return (state.channels||[]).find(c=>c.id===Voice.ch)}
+  async function voiceJoin(channelId){
+    if(Voice.joining||Voice.ch===channelId)return;
+    if(!ws||ws.readyState!==1)return showToast('Still connecting. Try again in a moment.');
+    Voice.joining=true;
+    try{
+      if(Voice.ch)voiceLeave(true);
+      try{Voice.ice=(await api('/api/rtc-config')).iceServers}catch{Voice.ice=[{urls:'stun:stun.l.google.com:19302'}]}
+      let stream=null;
+      if(navigator.mediaDevices?.getUserMedia){try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false})}catch{showToast("Couldn't use your microphone, so you can listen but not talk. Allow microphone access to talk.")}}
+      else showToast("This browser can't use a microphone here, so you can listen but not talk.");
+      Voice.local=stream;Voice.ch=channelId;Voice.muted=!stream;Voice.peers=new Map();
+      try{Voice.ac=Voice.ac||new (window.AudioContext||window.webkitAudioContext)();Voice.ac.resume?.()}catch{}
+      if(stream)watchLevel('me',stream);
+      wsSend({type:'voice_join',channelId});
+      startLevelTimer();renderVoice();renderConversations(document.getElementById('chatSearch')?.value||'');
+    }finally{Voice.joining=false}
+  }
+  function voiceLeave(silent,reason){
+    if(!Voice.ch&&!Voice.local)return;
+    if(!silent)wsSend({type:'voice_leave'});else wsSend({type:'voice_leave'});
+    stopShare(true);
+    Voice.peers.forEach(p=>closePeer(p));Voice.peers=new Map();
+    Voice.local?.getTracks().forEach(t=>t.stop());Voice.local=null;
+    Voice.an.forEach(a=>{try{a.src.disconnect()}catch{}});Voice.an=new Map();
+    clearInterval(Voice.timer);Voice.timer=null;Voice.ch=null;Voice.self=null;
+    syncTiles();renderVoice();renderConversations(document.getElementById('chatSearch')?.value||'');
+    if(reason)showToast(reason);
+  }
+  function closePeer(p){try{p.pc.ontrack=p.pc.onicecandidate=p.pc.onnegotiationneeded=p.pc.onconnectionstatechange=null;p.pc.close()}catch{}p.audio?.remove();const a=Voice.an.get(p.id);if(a){try{a.src.disconnect()}catch{}Voice.an.delete(p.id)}}
+  function createPeer(info){
+    if(Voice.peers.has(info.peerId))return;
+    const pc=new RTCPeerConnection({iceServers:Voice.ice});
+    const peer={id:info.peerId,userId:info.userId,pc,polite:String(Voice.self)<String(info.peerId),makingOffer:false,ignoreOffer:false,muted:!!info.muted,audio:null,videoTrack:null,videoStream:null,sender:null};
+    Voice.peers.set(peer.id,peer);
+    Voice.local?.getAudioTracks().forEach(t=>pc.addTrack(t,Voice.local));
+    if(Voice.screen)Voice.screen.getVideoTracks().forEach(t=>{peer.sender=pc.addTrack(t,Voice.screen)});
+    pc.onnegotiationneeded=async()=>{try{peer.makingOffer=true;await pc.setLocalDescription();sendSignal(peer.id,{description:pc.localDescription})}catch(e){console.warn('negotiate',e)}finally{peer.makingOffer=false}};
+    pc.onicecandidate=e=>{if(e.candidate)sendSignal(peer.id,{candidate:e.candidate})};
+    pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed'){try{pc.restartIce()}catch{}}renderVoice()};
+    pc.ontrack=e=>{
+      const t=e.track,stream=e.streams[0]||new MediaStream([t]);
+      if(t.kind==='audio'){
+        if(!peer.audio){const a=document.createElement('audio');a.autoplay=true;a.setAttribute('playsinline','');a.srcObject=stream;document.getElementById('voiceAudio').appendChild(a);peer.audio=a;a.play?.().catch(()=>{})}
+        watchLevel(peer.id,stream);
+      }else{peer.videoTrack=t;peer.videoStream=stream;t.onmute=t.onunmute=t.onended=()=>syncTiles();syncTiles()}
+      renderVoice();
+    };
+    renderVoice();
+  }
+  async function handleSignal(m){
+    const peer=Voice.peers.get(m.from);if(!peer)return;const pc=peer.pc,{description,candidate}=m.data||{};
+    try{
+      if(description){
+        const collision=description.type==='offer'&&(peer.makingOffer||pc.signalingState!=='stable');
+        peer.ignoreOffer=!peer.polite&&collision;if(peer.ignoreOffer)return;
+        await pc.setRemoteDescription(description);
+        if(description.type==='offer'){await pc.setLocalDescription();sendSignal(peer.id,{description:pc.localDescription})}
+      }else if(candidate){try{await pc.addIceCandidate(candidate)}catch(e){if(!peer.ignoreOffer)throw e}}
+    }catch(e){console.warn('signal',e)}
+  }
+  function voiceEvent(m){
+    if(m.type==='voice_state'){state.voiceUsers=state.voiceUsers||{};if(m.users.length)state.voiceUsers[m.channelId]=m.users;else delete state.voiceUsers[m.channelId];renderConversations(document.getElementById('chatSearch')?.value||'');renderVoice();return}
+    if(m.channelId&&m.channelId!==Voice.ch&&m.type!=='voice_error')return;
+    if(m.type==='voice_peers'){Voice.self=m.self;m.peers.forEach(createPeer);renderVoice()}
+    else if(m.type==='voice_peer_joined')createPeer(m);
+    else if(m.type==='voice_peer_left'){const p=Voice.peers.get(m.peerId);if(p){closePeer(p);Voice.peers.delete(m.peerId);syncTiles();renderVoice()}}
+    else if(m.type==='voice_signal')handleSignal(m);
+    else if(m.type==='voice_meta'){const p=Voice.peers.get(m.peerId);if(p){p.muted=!!m.muted;renderVoice()}}
+    else if(m.type==='voice_closed')voiceLeave(true,m.reason||'The voice call ended.');
+    else if(m.type==='voice_error'){showToast(m.error||'Voice error.');voiceLeave(true)}
+  }
+  function toggleMute(){if(!Voice.local)return;Voice.muted=!Voice.muted;Voice.local.getAudioTracks().forEach(t=>t.enabled=!Voice.muted);wsSend({type:'voice_meta',muted:Voice.muted});renderVoice()}
+  async function startShare(){
+    if(Voice.screen)return stopShare();
+    if(!navigator.mediaDevices?.getDisplayMedia)return showToast("This browser can't share your screen (try a computer).");
+    try{
+      const s=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:30}},audio:false});
+      const t=s.getVideoTracks()[0];if(!t)return;Voice.screen=s;t.onended=()=>stopShare();
+      Voice.peers.forEach(p=>{p.sender=p.pc.addTrack(t,s)});renderVoice();
+    }catch(e){if(e.name!=='NotAllowedError'&&e.name!=='AbortError')showToast("Couldn't start screen sharing.")}
+  }
+  function stopShare(quiet){
+    if(!Voice.screen)return;Voice.screen.getTracks().forEach(t=>{t.onended=null;t.stop()});Voice.screen=null;
+    Voice.peers.forEach(p=>{if(p.sender){try{p.pc.removeTrack(p.sender)}catch{}p.sender=null}});
+    if(!quiet)renderVoice();
+  }
+  function watchLevel(key,stream){
+    try{if(!Voice.ac)return;const old=Voice.an.get(key);if(old){try{old.src.disconnect()}catch{}}
+      const src=Voice.ac.createMediaStreamSource(stream),an=Voice.ac.createAnalyser();an.fftSize=256;src.connect(an);Voice.an.set(key,{src,an,buf:new Uint8Array(an.fftSize),speaking:false})}catch{}
+  }
+  function startLevelTimer(){
+    clearInterval(Voice.timer);
+    Voice.timer=setInterval(()=>{Voice.an.forEach((a,key)=>{a.an.getByteTimeDomainData(a.buf);let sum=0;for(const v of a.buf){const x=(v-128)/128;sum+=x*x}const speaking=Math.sqrt(sum/a.buf.length)>0.04&&!(key==='me'&&Voice.muted);if(speaking!==a.speaking){a.speaking=speaking;document.querySelector(`#voiceDock [data-vp="${key}"]`)?.classList.toggle('speaking',speaking)}})},160);
+  }
+  function syncTiles(){
+    const st=document.getElementById('voiceStage');if(!st)return;
+    const want=new Map();
+    Voice.peers.forEach(p=>{const t=p.videoTrack;if(t&&t.readyState==='live'&&!t.muted)want.set(p.id,p)});
+    Voice.tiles.forEach((el,id)=>{if(!want.has(id)||el._track!==want.get(id).videoTrack){el.remove();Voice.tiles.delete(id)}});
+    want.forEach((p,id)=>{if(Voice.tiles.has(id))return;const el=document.createElement('div');el.className='vtile';el._track=p.videoTrack;
+      el.innerHTML=`<video autoplay playsinline muted></video><span>${esc(user(p.userId).name)}'s screen</span>`;el.querySelector('video').srcObject=p.videoStream;
+      el.onclick=()=>{const v=el.querySelector('video');(v.requestFullscreen||v.webkitRequestFullscreen)?.call(v)};st.appendChild(el);Voice.tiles.set(id,el);el.querySelector('video').play?.().catch(()=>{})});
+    st.classList.toggle('on',Voice.tiles.size>0);
+  }
+  function renderVoice(){
+    const dock=document.getElementById('voiceDock');if(!dock)return;
+    if(!Voice.ch){dock.classList.remove('on');dock.innerHTML='';return}
+    const ch=voiceChan(),g=state.groups.find(x=>x.id===ch?.groupId);
+    const chips=[`<div class="vchip ${Voice.muted?'muted':''}" data-vp="me">${avatarFor(me.id,'sm')}<span>You</span></div>`,...[...Voice.peers.values()].map(p=>`<div class="vchip ${p.muted?'muted':''} ${p.pc.connectionState==='connected'?'':'conn'}" data-vp="${esc(p.id)}">${avatarFor(p.userId,'sm')}<span>${esc(user(p.userId).name)}</span></div>`)].join('');
+    dock.classList.add('on');
+    dock.innerHTML=`<div class="vd-title"><span>🔊 ${esc(ch?.name||'Voice')} · ${esc(g?.name||'')}</span><span>${Voice.peers.size+1} in call</span></div><div class="vd-people">${chips}</div>
+      <div class="vd-btns"><button id="vdMute" class="${Voice.muted?'on':''}" ${Voice.local?'':'disabled title="No microphone"'}>${Voice.muted?'🔇 Unmute':'🎤 Mute'}</button><button id="vdShare" class="${Voice.screen?'on':''}">${Voice.screen?'■ Stop sharing':'🖥 Share screen'}</button><button id="vdLeave" class="leave">Leave</button></div>
+      ${Voice.screen?'<div class="vd-note">You are sharing your screen.</div>':''}${Voice.local?'':'<div class="vd-note">Listening only (no microphone).</div>'}`;
+    dock.querySelector('#vdMute').onclick=toggleMute;dock.querySelector('#vdShare').onclick=startShare;dock.querySelector('#vdLeave').onclick=()=>voiceLeave(false);
+    Voice.an.forEach((a,key)=>{if(a.speaking)dock.querySelector(`[data-vp="${key}"]`)?.classList.add('speaking')});
+  }
+  document.addEventListener('click',e=>{const v=e.target.closest('[data-voice]');if(v)voiceJoin(v.dataset.voice)});
+  window.addEventListener('beforeunload',()=>{try{wsSend({type:'voice_leave'})}catch{}});
+  (function(){const d=document.createElement('div');d.id='voiceDock';document.body.appendChild(d);const st=document.createElement('div');st.id='voiceStage';document.body.appendChild(st);const au=document.createElement('div');au.id='voiceAudio';au.hidden=true;document.body.appendChild(au)})();
   function viewGroup(gid){
     const g=state.groups.find(x=>x.id===gid);if(!g)return;
     const joined=state.joinedGroups.includes(g.id),owner=g.ownerId===me.id;
@@ -949,7 +1082,7 @@ updateProfileUI();
   async function loadRequests(){requestRows=await api('/api/friends/requests').then(x=>x.requests||[]).catch(()=>[])}
   async function reload(){const d=await api('/api/bootstrap');hydrate(d);await loadRequests();renderAll();}
   let audioCtx=null;function beep(){try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type='sine';o.frequency.value=880;g.gain.setValueAtTime(0.0001,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(0.08,audioCtx.currentTime+0.01);g.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+0.18);o.connect(g).connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+0.2)}catch{}}
-  function connectRealtime(){if(ws)try{ws.close()}catch{};const proto=location.protocol==='https:'?'wss':'ws';ws=new WebSocket(`${proto}://${location.host}/ws`);ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==='message'){const cid=m.conversationId.startsWith('chan_')?m.conversationId:m.conversationId.startsWith('group_')?m.conversationId.replace('group_',''):m.conversationId.replace(`dm_${[me.id,m.message.senderId].sort().join('__')}`,'');const c=state.conversations.find(x=>x.id===cid||conversationKey(x.id,x.type)===m.conversationId);if(c&&m.message.senderId!==me.id){c.messages.push(msgArr(m.message));renderMessages();renderConversations(document.getElementById('chatSearch').value);if(state.settings.sounds!==false)beep()}else if(!c&&m.message.senderId!==me.id){reload()}}else if(m.type==='message_deleted'){removeMessage(m.messageId)}else if(m.type==='followed'&&m.user){showToast(`${m.user.name} followed you`);refreshOwnStats(true)}else if(m.type==='presence'){Object.values(state.users).forEach(u=>u.online=m.online.includes(u.id));renderConversations();renderSocial();if(selected)renderRight()}else if(m.type==='friend_request'||m.type==='friend_request_accepted'||m.type==='groups_changed'){reload()}else if(m.type==='profile_updated'&&m.user){state.users[m.user.id]={...(state.users[m.user.id]||{}),...m.user};renderConversations(document.getElementById('chatSearch').value);renderMessages();renderRight();renderSocial(document.getElementById('userSearch').value)}}catch{}};ws.onclose=()=>setTimeout(()=>{if(me)connectRealtime()},2500)}
+  function connectRealtime(){if(ws)try{ws.close()}catch{};const proto=location.protocol==='https:'?'wss':'ws';ws=new WebSocket(`${proto}://${location.host}/ws`);ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==='message'){const cid=m.conversationId.startsWith('chan_')?m.conversationId:m.conversationId.startsWith('group_')?m.conversationId.replace('group_',''):m.conversationId.replace(`dm_${[me.id,m.message.senderId].sort().join('__')}`,'');const c=state.conversations.find(x=>x.id===cid||conversationKey(x.id,x.type)===m.conversationId);if(c&&m.message.senderId!==me.id){c.messages.push(msgArr(m.message));renderMessages();renderConversations(document.getElementById('chatSearch').value);if(state.settings.sounds!==false)beep()}else if(!c&&m.message.senderId!==me.id){reload()}}else if(String(m.type).startsWith('voice_')){voiceEvent(m)}else if(m.type==='message_deleted'){removeMessage(m.messageId)}else if(m.type==='followed'&&m.user){showToast(`${m.user.name} followed you`);refreshOwnStats(true)}else if(m.type==='presence'){Object.values(state.users).forEach(u=>u.online=m.online.includes(u.id));renderConversations();renderSocial();if(selected)renderRight()}else if(m.type==='friend_request'||m.type==='friend_request_accepted'||m.type==='groups_changed'){reload()}else if(m.type==='profile_updated'&&m.user){state.users[m.user.id]={...(state.users[m.user.id]||{}),...m.user};renderConversations(document.getElementById('chatSearch').value);renderMessages();renderRight();renderSocial(document.getElementById('userSearch').value)}}catch{}};ws.onclose=()=>{voiceLeave(false,'Voice disconnected (lost connection).');setTimeout(()=>{if(me)connectRealtime()},2500)}}
   async function login(email,password){try{const d=await api('/api/auth/login',{method:'POST',body:JSON.stringify({email,password})});me=d.user;await reload();document.getElementById('authOverlay').classList.add('hidden');connectRealtime();showToast('Welcome back to Nova')}catch(e){document.getElementById('authError').textContent=e.message}}
   async function signup(name,email,password,handle){try{const d=await api('/api/auth/signup',{method:'POST',body:JSON.stringify({name,email,password,handle})});me=d.user;await reload();document.getElementById('authOverlay').classList.add('hidden');connectRealtime();showToast('Welcome to Nova')}catch(e){document.getElementById('authError').textContent=e.message}}
   document.getElementById('authForm').onsubmit=async e=>{e.preventDefault();document.getElementById('authError').textContent='';const mode=e.currentTarget.dataset.mode||'login';if(mode==='login')return login(document.getElementById('authEmail').value,document.getElementById('authPassword').value);return signup(document.getElementById('authName').value,document.getElementById('authEmail').value,document.getElementById('authPassword').value,document.getElementById('authHandle').value)};

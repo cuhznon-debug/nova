@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { createVoiceHub } from './voice.js';
 import { SQLite3Store } from '@bleed-believer/connect-sqlite3';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -183,6 +184,12 @@ if(process.env.NOVA_PURGE_DEMO==='true'){
 }
 
 const presence=new Map();
+const voice=createVoiceHub({
+  getChannel:cid=>db.prepare('SELECT * FROM channels WHERE id=?').get(cid),
+  isMember:(uid,gid)=>!!db.prepare('SELECT 1 FROM group_members WHERE group_id=? AND user_id=?').get(gid,uid),
+  newId:()=>id('p'),
+  onOccupancy:cid=>{const ch=db.prepare('SELECT group_id FROM channels WHERE id=?').get(cid);if(!ch)return;const payload={type:'voice_state',channelId:cid,users:voice.occupants(cid)};for(const m of db.prepare('SELECT user_id FROM group_members WHERE group_id=?').all(ch.group_id))broadcastToUser(m.user_id,payload);}
+});
 function publicUser(row){
   const p=json(row.profile_json,defaultProfile(row.id));
   const st=json(row.settings_json,defaultSettings());
@@ -210,7 +217,8 @@ function bootstrap(userId){
   const users=db.prepare('SELECT * FROM users ORDER BY created_at').all().map(publicUser);
   const convs=db.prepare('SELECT * FROM conversations ORDER BY created_at').all().filter(c=>conversationAllowed(userId,c)).map(c=>conversationShapeForUser(c,userId));
   const channels=db.prepare('SELECT ch.id,ch.group_id,ch.name,ch.kind FROM channels ch JOIN group_members gm ON gm.group_id=ch.group_id AND gm.user_id=? ORDER BY ch.created_at').all(userId).map(x=>({id:x.id,groupId:x.group_id,name:x.name,kind:x.kind}));
-  return {user:{id:row.id,email:row.email},state,users,groups:groupsWithCounts(),channels,conversations:convs};
+  const voiceUsers=Object.fromEntries(channels.filter(c=>c.kind==='voice').map(c=>[c.id,voice.occupants(c.id)]).filter(x=>x[1].length));
+  return {user:{id:row.id,email:row.email},state,users,groups:groupsWithCounts(),channels,voice:voiceUsers,conversations:convs};
 }
 const getGroup=gid=>db.prepare('SELECT * FROM chat_groups WHERE id=?').get(gid);
 function groupShape(g,counts){
@@ -346,6 +354,7 @@ app.post('/api/groups',requireAuth,groupLimiter,(req,res)=>{
     db.prepare('INSERT INTO chat_groups(id,name,icon,description,owner_id,avatar,avatar_poster,banner,banner_poster) VALUES(?,?,?,?,?,?,?,?,?)').run(gid,name,icon,desc,uid,m.avatar,m.avatarPoster,m.banner,m.bannerPoster);
     db.prepare('INSERT INTO group_members(group_id,user_id) VALUES(?,?)').run(gid,uid);
     db.prepare('INSERT INTO conversations(id,type,group_id) VALUES(?,?,?)').run(`group_${gid}`,'group',gid);
+    db.prepare('INSERT INTO channels(id,group_id,name,kind) VALUES(?,?,?,?)').run(id('c'),gid,'Voice','voice');
   })();
   for(const u of presence.keys()) broadcastToUser(u,{type:'groups_changed'});
   res.json({group:groupShape(getGroup(gid))});
@@ -365,7 +374,13 @@ app.delete('/api/groups/:groupId/join',requireAuth,(req,res)=>{
   const g=getGroup(req.params.groupId);if(!g)return res.status(404).json({error:'Group not found.'});
   if(g.owner_id===req.session.userId)return res.status(400).json({error:'You own this group. Transfer ownership or delete it before leaving.'});
   db.prepare('DELETE FROM group_members WHERE group_id=? AND user_id=?').run(g.id,req.session.userId);
+  voice.evict(req.session.userId,g.id);
   res.json({ok:true});
+});
+app.get('/api/rtc-config',requireAuth,(req,res)=>{
+  let servers=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']}];
+  try{const extra=JSON.parse(process.env.NOVA_ICE_SERVERS||'null');if(Array.isArray(extra))servers=extra;}catch{}
+  res.json({iceServers:servers});
 });
 const channelLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 40, key: req => req.session?.userId || req.ip });
 app.post('/api/groups/:groupId/channels',requireAuth,channelLimiter,(req,res)=>{
@@ -389,6 +404,7 @@ app.delete('/api/groups/:groupId/channels/:channelId',requireAuth,channelLimiter
   if(g.owner_id!==req.session.userId)return res.status(403).json({error:'Only the group owner can delete channels.'});
   const ch=db.prepare('SELECT * FROM channels WHERE id=? AND group_id=?').get(req.params.channelId,g.id);
   if(!ch)return res.status(404).json({error:'Channel not found.'});
+  voice.closeRoom(ch.id,'This voice channel was deleted.');
   dropAttachmentFiles(db.prepare('SELECT a.id,a.ext FROM attachments a JOIN messages m ON m.id=a.message_id WHERE m.conversation_id=?').all(`chan_${ch.id}`));
   db.transaction(()=>{db.prepare('DELETE FROM conversations WHERE id=?').run(`chan_${ch.id}`);db.prepare('DELETE FROM channels WHERE id=?').run(ch.id);})();
   notifyGroup(g.id,{type:'groups_changed'});
@@ -408,6 +424,7 @@ app.delete('/api/groups/:groupId',requireAuth,(req,res)=>{
   const g=getGroup(req.params.groupId);if(!g)return res.status(404).json({error:'Group not found.'});
   if(g.owner_id!==req.session.userId)return res.status(403).json({error:'Only the group owner can delete this group.'});
   const members=db.prepare('SELECT user_id FROM group_members WHERE group_id=?').all(g.id).map(x=>x.user_id);
+  for(const ch of db.prepare('SELECT id FROM channels WHERE group_id=?').all(g.id))voice.closeRoom(ch.id,'This group was deleted.');
   for(const f of db.prepare('SELECT a.id,a.ext FROM attachments a JOIN messages m ON m.id=a.message_id JOIN conversations cv ON cv.id=m.conversation_id WHERE cv.group_id=?').all(g.id))fs.rm(path.join(ATT_DIR,`${f.id}.${f.ext}`),{force:true},()=>{});
   db.transaction(()=>{
     db.prepare('DELETE FROM conversations WHERE group_id=?').run(g.id);
@@ -694,7 +711,7 @@ app.use((err,req,res,next)=>{
   if(res.headersSent) return next(err);
   res.status(500).json({error:'Something went wrong. Please try again.'});
 });
-const wss=new WebSocketServer({noServer:true});
+const wss=new WebSocketServer({noServer:true,maxPayload:65536});
 server.on('upgrade',(req,socket,head)=>{
   if(!req.url?.startsWith('/ws')) return socket.destroy();
   const origin=req.headers.origin;
@@ -710,8 +727,8 @@ function broadcastToUser(uid,payload){const set=presence.get(uid);if(!set)return
 wss.on('connection',(ws,req,uid)=>{
   ws.isAlive=true;ws.on('pong',()=>{ws.isAlive=true;});
   if(!presence.has(uid))presence.set(uid,new Set());presence.get(uid).add(ws);broadcastPresence();
-  ws.on('close',()=>{presence.get(uid)?.delete(ws);if(!presence.get(uid)?.size)presence.delete(uid);broadcastPresence();});
-  ws.on('message',raw=>{try{const m=JSON.parse(raw);if(m.type==='ping')ws.send(JSON.stringify({type:'pong'}));}catch{}});
+  ws.on('close',()=>{voice.leave(ws);presence.get(uid)?.delete(ws);if(!presence.get(uid)?.size)presence.delete(uid);broadcastPresence();});
+  ws.on('message',raw=>{try{const m=JSON.parse(raw);if(m.type==='ping')ws.send(JSON.stringify({type:'pong'}));else if(m.type==='voice_join')voice.join(ws,uid,m.channelId);else if(m.type==='voice_leave')voice.leave(ws);else if(m.type==='voice_signal')voice.signal(ws,m);else if(m.type==='voice_meta')voice.meta(ws,m);}catch{}});
 });
 setInterval(()=>{for(const ws of wss.clients){if(ws.isAlive===false){ws.terminate();continue;}ws.isAlive=false;try{ws.ping();}catch{}}},30000).unref();
 function broadcastPresence(){const online=[...presence.keys()].filter(uid=>{const u=getUser(uid);return u&&json(u.settings_json,defaultSettings()).online!==false;});for(const uid of presence.keys())broadcastToUser(uid,{type:'presence',online});}
