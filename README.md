@@ -40,3 +40,11 @@ messages; the animated version plays on profile views. Media needs a persistent 
 Email verification and password reset, blocking/reporting/moderation, Postgres instead of SQLite
 (needed for more than one server instance), object storage for images, group renaming and
 member removal, automated tests and error monitoring.
+
+## Messaging features
+
+- Send photos, GIFs and files (up to 25 MB; photos 8 MB, GIFs 15 MB) in DMs and groups. Programs/scripts (`.exe`, `.bat`, `.js`, ...) are blocked.
+- Links in messages ask "Open this link?" before opening.
+- Delete your own messages for everyone (🗑 on hover). Deleting a message also deletes its attached file.
+- Leave any group you joined from the group's side panel. Owners manage/transfer/delete instead.
+- Files live in `$NOVA_DATA_DIR/attachments` and are only served to members of that conversation.

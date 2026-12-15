@@ -206,8 +206,9 @@ function groupsWithCounts(){
   return db.prepare('SELECT * FROM chat_groups ORDER BY created_at DESC').all().map(g=>groupShape(g,counts));
 }
 function conversationShapeForUser(c,userId){
-  const rows=db.prepare(`SELECT m.sender_id,m.body,m.created_at FROM messages m WHERE m.conversation_id=? ORDER BY m.created_at,m.id`).all(c.id);
-  return {id:c.type==='dm'?(c.user_a===userId?c.user_b:c.user_a):c.group_id,type:c.type,user:c.type==='dm'?(c.user_a===userId?c.user_b:c.user_a):undefined,name:c.type==='group'?getGroup(c.group_id)?.name:undefined,messages:rows.map(r=>[r.sender_id,r.body,r.created_at])};
+  const rows=db.prepare(`SELECT m.id,m.sender_id,m.body,m.created_at FROM messages m WHERE m.conversation_id=? ORDER BY m.created_at,m.id`).all(c.id);
+  const atts=Object.fromEntries(db.prepare('SELECT * FROM attachments WHERE message_id IN (SELECT id FROM messages WHERE conversation_id=?)').all(c.id).map(a=>[a.message_id,attachmentShape(a)]));
+  return {id:c.type==='dm'?(c.user_a===userId?c.user_b:c.user_a):c.group_id,type:c.type,user:c.type==='dm'?(c.user_a===userId?c.user_b:c.user_a):undefined,name:c.type==='group'?getGroup(c.group_id)?.name:undefined,messages:rows.map(r=>[r.sender_id,r.body,r.created_at,r.id,atts[r.id]||null])};
 }
 function dmConversation(a,b){
   const aa=[a,b].sort()[0],bb=[a,b].sort()[1];
@@ -277,7 +278,18 @@ function acceptFriend(a,b){const tx=db.transaction(()=>{db.prepare("UPDATE frien
 app.post('/api/friends/request/:id/accept',requireAuth,(req,res)=>{const r=db.prepare("SELECT * FROM friend_requests WHERE id=? AND to_user=? AND status='pending'").get(req.params.id,req.session.userId);if(!r)return res.status(404).json({error:'Request not found.'});acceptFriend(r.from_user,req.session.userId);broadcastToUser(r.from_user,{type:'friend_request_accepted',user:publicUser(getUser(req.session.userId))});res.json({ok:true});});
 app.post('/api/friends/request/:id/decline',requireAuth,(req,res)=>{const r=db.prepare("SELECT * FROM friend_requests WHERE id=? AND to_user=? AND status='pending'").get(req.params.id,req.session.userId);if(!r)return res.status(404).json({error:'Request not found.'});db.prepare("UPDATE friend_requests SET status='declined',updated_at=CURRENT_TIMESTAMP WHERE id=?").run(r.id);res.json({ok:true});});
 app.post('/api/dms/:userId',requireAuth,(req,res)=>{const other=getUser(req.params.userId);if(!other)return res.status(404).json({error:'User not found.'});const me=req.session.userId;if(other.id===me)return res.status(400).json({error:'You cannot message yourself.'});const exists=db.prepare("SELECT 1 FROM conversations WHERE id=?").get(`dm_${pairId(me,other.id)}`);const friends=db.prepare('SELECT 1 FROM friendships WHERE user_id=? AND friend_id=?').get(me,other.id);if(!exists&&!friends)return res.status(403).json({error:'You can only start a chat with friends. Send a friend request first.'});const c=dmConversation(me,other.id);res.json({conversation:conversationShapeForUser(c,me)});});
-app.post('/api/messages',requireAuth,messageLimiter,(req,res)=>{const conversationId=String(req.body?.conversationId||''), body=String(req.body?.body||'').trim();const c=db.prepare('SELECT * FROM conversations WHERE id=?').get(conversationId);if(!c||!body||body.length>4000||!conversationAllowed(req.session.userId,c))return res.status(400).json({error:'Invalid message.'});const m={id:id('msg'),conversationId,senderId:req.session.userId,body,createdAt:new Date().toISOString()};db.prepare('INSERT INTO messages(id,conversation_id,sender_id,body,created_at) VALUES(?,?,?,?,?)').run(m.id,m.conversationId,m.senderId,m.body,m.createdAt);const payload={type:'message',message:m,conversationId,conversationType:c.type};const targets=c.type==='dm'?[c.user_a,c.user_b]:db.prepare('SELECT user_id FROM group_members WHERE group_id=?').all(c.group_id).map(x=>x.user_id);targets.forEach(t=>broadcastToUser(t,payload));res.json({message:m});});
+app.post('/api/messages',requireAuth,messageLimiter,(req,res)=>{
+  const uid=req.session.userId,conversationId=String(req.body?.conversationId||''),body=String(req.body?.body||'').trim(),attId=req.body?.attachmentId?String(req.body.attachmentId):null;
+  const c=db.prepare('SELECT * FROM conversations WHERE id=?').get(conversationId);
+  if(!c||body.length>4000||(!body&&!attId)||!conversationAllowed(uid,c))return res.status(400).json({error:'Invalid message.'});
+  let att=null;
+  if(attId){att=db.prepare('SELECT * FROM attachments WHERE id=? AND owner_id=? AND message_id IS NULL').get(attId,uid);if(!att)return res.status(400).json({error:'That attachment is no longer available. Please upload it again.'});}
+  const m={id:id('msg'),conversationId,senderId:uid,body,createdAt:new Date().toISOString(),attachment:att?attachmentShape(att):null};
+  db.transaction(()=>{db.prepare('INSERT INTO messages(id,conversation_id,sender_id,body,created_at) VALUES(?,?,?,?,?)').run(m.id,m.conversationId,m.senderId,m.body,m.createdAt);if(att)db.prepare('UPDATE attachments SET message_id=? WHERE id=?').run(m.id,att.id);})();
+  const payload={type:'message',message:m,conversationId,conversationType:c.type};
+  conversationTargets(c).forEach(t=>broadcastToUser(t,payload));
+  res.json({message:m});
+});
 const groupLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, key: req => req.session?.userId || req.ip });
 function cleanIcon(v){ const chars=Array.from(cleanText(v,12)); return chars.slice(0,2).join('')||'✦'; }
 function notifyGroup(gid,payload,extra=[]){
@@ -329,6 +341,7 @@ app.delete('/api/groups/:groupId',requireAuth,(req,res)=>{
   const g=getGroup(req.params.groupId);if(!g)return res.status(404).json({error:'Group not found.'});
   if(g.owner_id!==req.session.userId)return res.status(403).json({error:'Only the group owner can delete this group.'});
   const members=db.prepare('SELECT user_id FROM group_members WHERE group_id=?').all(g.id).map(x=>x.user_id);
+  for(const f of db.prepare('SELECT a.id,a.ext FROM attachments a JOIN messages m ON m.id=a.message_id WHERE m.conversation_id=?').all(`group_${g.id}`))fs.rm(path.join(ATT_DIR,`${f.id}.${f.ext}`),{force:true},()=>{});
   db.transaction(()=>{
     db.prepare('DELETE FROM conversations WHERE id=?').run(`group_${g.id}`);
     db.prepare('DELETE FROM group_members WHERE group_id=?').run(g.id);
@@ -483,6 +496,88 @@ app.get('/api/users/:id', requireAuth, (req, res) => {
   if (!row) return res.status(404).json({ error: 'User not found.' });
   const friend = !!db.prepare('SELECT 1 FROM friendships WHERE user_id=? AND friend_id=?').get(req.session.userId, row.id);
   res.json({ user: publicUser(row), friend, joined: row.created_at });
+});
+// ---------- chat attachments (photos, GIFs, files) and deleting messages ----------
+const ATT_DIR = path.join(DATA_DIR, 'attachments');
+fs.mkdirSync(ATT_DIR, { recursive: true });
+for (const f of fs.readdirSync(ATT_DIR)) if (f.startsWith('tmp_')) fs.rmSync(path.join(ATT_DIR, f), { force: true });
+db.exec(`CREATE TABLE IF NOT EXISTS attachments (
+  id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, message_id TEXT, name TEXT NOT NULL, kind TEXT NOT NULL, mime TEXT NOT NULL,
+  ext TEXT NOT NULL, size INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY(owner_id) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY(message_id) REFERENCES messages(id) ON DELETE CASCADE)`);
+const ATT_MAX = 25 * MB, ATT_IMAGE_MAX = 8 * MB, ATT_GIF_MAX = 15 * MB;
+const IMG_MIME = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
+const BLOCKED_EXT = new Set(['exe','bat','cmd','com','scr','msi','msp','vbs','vbe','js','jse','wsf','wsh','ps1','jar','apk','lnk','reg','dll','hta','cpl','sh']);
+const attLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 40, key: req => req.session?.userId || req.ip });
+const dirSize = d => { let t = 0; for (const f of fs.readdirSync(d)) { try { t += fs.statSync(path.join(d, f)).size; } catch {} } return t; };
+const cleanFileName = n => String(n || 'file').replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, '_').replace(/^\.+/, '').trim().slice(0, 120) || 'file';
+function conversationTargets(c) { return c.type === 'dm' ? [c.user_a, c.user_b] : db.prepare('SELECT user_id FROM group_members WHERE group_id=?').all(c.group_id).map(x => x.user_id); }
+function attachmentShape(a) { return { id: a.id, name: a.name, kind: a.kind, size: a.size, url: `/files/${a.id}` }; }
+function dropAttachmentFiles(rows) { for (const f of rows) fs.rm(path.join(ATT_DIR, `${f.id}.${f.ext}`), { force: true }, () => {}); }
+function sweepAttachments() {
+  const old = db.prepare("SELECT id,ext FROM attachments WHERE message_id IS NULL AND created_at < datetime('now','-1 hour')").all();
+  if (!old.length) return;
+  db.prepare("DELETE FROM attachments WHERE message_id IS NULL AND created_at < datetime('now','-1 hour')").run();
+  dropAttachmentFiles(old);
+}
+sweepAttachments(); setInterval(sweepAttachments, 60 * 60 * 1000).unref();
+
+app.post('/api/attachments', requireAuth, attLimiter, (req, res) => {
+  const name = cleanFileName(req.query.name);
+  const ext = name.includes('.') ? name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10) : '';
+  if (BLOCKED_EXT.has(ext)) return res.status(400).json({ error: `.${ext} files can't be sent, for safety reasons.` });
+  const len = Number(req.headers['content-length'] || 0);
+  if (!len) return res.status(411).json({ error: 'Upload size is required.' });
+  if (len > ATT_MAX) return res.status(413).json({ error: `That file is too large (max ${ATT_MAX / MB} MB).` });
+  if (mediaDirSize() + dirSize(ATT_DIR) + len > MEDIA_TOTAL_MAX) return res.status(507).json({ error: 'File storage is full right now. Please try again later.' });
+  const tmp = path.join(ATT_DIR, `tmp_${id('up')}`), out = fs.createWriteStream(tmp);
+  let got = 0, failed = false;
+  const fail = (code, msg) => { if (failed) return; failed = true; req.unpipe(out); out.destroy(); fs.rm(tmp, { force: true }, () => {}); if (!res.headersSent) res.status(code).set('Connection', 'close').json({ error: msg }); };
+  req.on('data', c => { got += c.length; if (got > len || got > ATT_MAX) fail(413, 'That file is too large.'); });
+  req.on('error', () => fail(400, 'Upload interrupted.'));
+  req.on('aborted', () => fail(400, 'Upload interrupted.'));
+  out.on('error', () => fail(500, 'Could not save the upload.'));
+  out.on('finish', () => {
+    if (failed) return;
+    try {
+      const fd = fs.openSync(tmp, 'r'), head = Buffer.alloc(16); fs.readSync(fd, head, 0, 16, 0); fs.closeSync(fd);
+      if ((head[0] === 0x4d && head[1] === 0x5a) || (head[0] === 0x7f && head.toString('latin1', 1, 4) === 'ELF')) throw new Error("Programs can't be sent, for safety reasons.");
+      const t = sniffMedia(head), size = fs.statSync(tmp).size;
+      let kind = 'file', mime = 'application/octet-stream', fext = 'bin';
+      if (t && (t.kind === 'image' || t.kind === 'gif')) { kind = t.kind === 'gif' ? 'gif' : 'image'; mime = IMG_MIME[t.ext]; fext = t.ext; }
+      if (kind === 'image' && size > ATT_IMAGE_MAX) throw new Error(`That photo is too large (max ${ATT_IMAGE_MAX / MB} MB).`);
+      if (kind === 'gif' && size > ATT_GIF_MAX) throw new Error(`That GIF is too large (max ${ATT_GIF_MAX / MB} MB).`);
+      const aid = crypto.randomBytes(16).toString('hex');
+      fs.renameSync(tmp, path.join(ATT_DIR, `${aid}.${fext}`));
+      db.prepare('INSERT INTO attachments(id,owner_id,name,kind,mime,ext,size) VALUES(?,?,?,?,?,?,?)').run(aid, req.session.userId, name, kind, mime, fext, size);
+      res.json({ attachment: { id: aid, name, kind, size, url: `/files/${aid}` } });
+    } catch (e) { fs.rmSync(tmp, { force: true }); res.status(400).json({ error: e.message }); }
+  });
+  req.pipe(out);
+});
+app.get('/files/:id', requireAuth, (req, res) => {
+  if (!/^[a-f0-9]{32}$/.test(req.params.id)) return res.status(404).end();
+  const a = db.prepare('SELECT * FROM attachments WHERE id=?').get(req.params.id);
+  if (!a) return res.status(404).end();
+  const uid = req.session.userId;
+  if (a.message_id) {
+    const c = db.prepare('SELECT c.* FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.id=?').get(a.message_id);
+    if (!c || !conversationAllowed(uid, c)) return res.status(404).end();
+  } else if (a.owner_id !== uid) return res.status(404).end();
+  if (a.kind === 'file') res.attachment(a.name);
+  res.set({ 'Content-Type': a.mime, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': 'private, max-age=3600', 'Cross-Origin-Resource-Policy': 'same-origin' });
+  res.sendFile(path.join(ATT_DIR, `${a.id}.${a.ext}`), err => { if (err && !res.headersSent) res.status(404).end(); });
+});
+app.delete('/api/messages/:id', requireAuth, (req, res) => {
+  const m = db.prepare('SELECT * FROM messages WHERE id=?').get(req.params.id);
+  if (!m) return res.status(404).json({ error: 'Message not found.' });
+  if (m.sender_id !== req.session.userId) return res.status(403).json({ error: 'You can only delete your own messages.' });
+  const c = db.prepare('SELECT * FROM conversations WHERE id=?').get(m.conversation_id);
+  const files = db.prepare('SELECT id,ext FROM attachments WHERE message_id=?').all(m.id);
+  db.transaction(() => { db.prepare('DELETE FROM attachments WHERE message_id=?').run(m.id); db.prepare('DELETE FROM messages WHERE id=?').run(m.id); })();
+  dropAttachmentFiles(files);
+  if (c) conversationTargets(c).forEach(t => broadcastToUser(t, { type: 'message_deleted', conversationId: m.conversation_id, messageId: m.id }));
+  res.json({ ok: true });
 });
 app.use('/api',(req,res)=>res.status(404).json({error:'Not found.'}));
 app.get('*',(req,res)=>{ if(req.path.startsWith('/ws')) return res.status(404).end(); res.sendFile(path.join(__dirname,'index.html')); });
