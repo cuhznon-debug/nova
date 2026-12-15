@@ -50,3 +50,4 @@ member removal, automated tests and error monitoring.
 - Groups have a picture and banner just like profiles (photo, GIF or MP4/MOV up to 10 minutes), set by the owner in Manage group or when creating one. Anyone can open a group profile.
 - Files live in `$NOVA_DATA_DIR/attachments` and are only served to members of that conversation.
 - Follow people (followers and following counts on every profile). Profiles support any accent color and a backdrop picture/GIF/video behind the profile. Settings > Appearance changes the whole app: colors, background picture and darkness.
+- Group owners can add extra text channels (Manage group > Channels); each has its own messages.

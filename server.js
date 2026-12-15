@@ -158,6 +158,10 @@ CREATE INDEX IF NOT EXISTS idx_requests_to ON friend_requests(to_user,status);
 for (const col of ['avatar','avatar_poster','banner','banner_poster']) {
   if (!db.prepare('PRAGMA table_info(chat_groups)').all().some(c => c.name === col)) db.exec(`ALTER TABLE chat_groups ADD COLUMN ${col} TEXT`);
 }
+db.exec(`CREATE TABLE IF NOT EXISTS channels (
+  id TEXT PRIMARY KEY, group_id TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'text',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(group_id) REFERENCES chat_groups(id) ON DELETE CASCADE);
+  CREATE INDEX IF NOT EXISTS idx_channels_group ON channels(group_id);`);
 // The old built-in demo groups (anime, gaming, ...) no longer exist: remove their chats and memberships.
 db.exec(`
 DELETE FROM conversations WHERE type='group' AND group_id NOT IN (SELECT id FROM chat_groups);
@@ -205,7 +209,8 @@ function bootstrap(userId){
   const row=getUser(userId); const state=userState(userId);
   const users=db.prepare('SELECT * FROM users ORDER BY created_at').all().map(publicUser);
   const convs=db.prepare('SELECT * FROM conversations ORDER BY created_at').all().filter(c=>conversationAllowed(userId,c)).map(c=>conversationShapeForUser(c,userId));
-  return {user:{id:row.id,email:row.email},state,users,groups:groupsWithCounts(),conversations:convs};
+  const channels=db.prepare('SELECT ch.id,ch.group_id,ch.name,ch.kind FROM channels ch JOIN group_members gm ON gm.group_id=ch.group_id AND gm.user_id=? ORDER BY ch.created_at').all(userId).map(x=>({id:x.id,groupId:x.group_id,name:x.name,kind:x.kind}));
+  return {user:{id:row.id,email:row.email},state,users,groups:groupsWithCounts(),channels,conversations:convs};
 }
 const getGroup=gid=>db.prepare('SELECT * FROM chat_groups WHERE id=?').get(gid);
 function groupShape(g,counts){
@@ -219,7 +224,8 @@ function groupsWithCounts(){
 function conversationShapeForUser(c,userId){
   const rows=db.prepare(`SELECT m.id,m.sender_id,m.body,m.created_at FROM messages m WHERE m.conversation_id=? ORDER BY m.created_at,m.id`).all(c.id);
   const atts=Object.fromEntries(db.prepare('SELECT * FROM attachments WHERE message_id IN (SELECT id FROM messages WHERE conversation_id=?)').all(c.id).map(a=>[a.message_id,attachmentShape(a)]));
-  return {id:c.type==='dm'?(c.user_a===userId?c.user_b:c.user_a):c.group_id,type:c.type,user:c.type==='dm'?(c.user_a===userId?c.user_b:c.user_a):undefined,name:c.type==='group'?getGroup(c.group_id)?.name:undefined,messages:rows.map(r=>[r.sender_id,r.body,r.created_at,r.id,atts[r.id]||null])};
+  const chan=c.id.startsWith('chan_')?db.prepare('SELECT * FROM channels WHERE id=?').get(c.id.slice(5)):null;
+  return {id:c.type==='dm'?(c.user_a===userId?c.user_b:c.user_a):(chan?c.id:c.group_id),groupId:c.type==='group'?c.group_id:undefined,channelId:chan?chan.id:undefined,type:c.type,user:c.type==='dm'?(c.user_a===userId?c.user_b:c.user_a):undefined,name:chan?chan.name:(c.type==='group'?getGroup(c.group_id)?.name:undefined),messages:rows.map(r=>[r.sender_id,r.body,r.created_at,r.id,atts[r.id]||null])};
 }
 function dmConversation(a,b){
   const aa=[a,b].sort()[0],bb=[a,b].sort()[1];
@@ -361,6 +367,33 @@ app.delete('/api/groups/:groupId/join',requireAuth,(req,res)=>{
   db.prepare('DELETE FROM group_members WHERE group_id=? AND user_id=?').run(g.id,req.session.userId);
   res.json({ok:true});
 });
+const channelLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 40, key: req => req.session?.userId || req.ip });
+app.post('/api/groups/:groupId/channels',requireAuth,channelLimiter,(req,res)=>{
+  const g=getGroup(req.params.groupId);if(!g)return res.status(404).json({error:'Group not found.'});
+  if(g.owner_id!==req.session.userId)return res.status(403).json({error:'Only the group owner can add channels.'});
+  const name=cleanText(req.body?.name,24),kind=req.body?.kind==='voice'?'voice':'text';
+  if(!name)return res.status(400).json({error:'Give the channel a name.'});
+  const list=db.prepare('SELECT name FROM channels WHERE group_id=?').all(g.id);
+  if(list.length>=15)return res.status(400).json({error:'A group can have up to 15 channels.'});
+  if(list.some(x=>x.name.toLowerCase()===name.toLowerCase()))return res.status(409).json({error:'This group already has a channel with that name.'});
+  const cid=id('c');
+  db.transaction(()=>{
+    db.prepare('INSERT INTO channels(id,group_id,name,kind) VALUES(?,?,?,?)').run(cid,g.id,name,kind);
+    if(kind==='text')db.prepare('INSERT INTO conversations(id,type,group_id) VALUES(?,?,?)').run(`chan_${cid}`,'group',g.id);
+  })();
+  notifyGroup(g.id,{type:'groups_changed'});
+  res.json({channel:{id:cid,groupId:g.id,name,kind}});
+});
+app.delete('/api/groups/:groupId/channels/:channelId',requireAuth,channelLimiter,(req,res)=>{
+  const g=getGroup(req.params.groupId);if(!g)return res.status(404).json({error:'Group not found.'});
+  if(g.owner_id!==req.session.userId)return res.status(403).json({error:'Only the group owner can delete channels.'});
+  const ch=db.prepare('SELECT * FROM channels WHERE id=? AND group_id=?').get(req.params.channelId,g.id);
+  if(!ch)return res.status(404).json({error:'Channel not found.'});
+  dropAttachmentFiles(db.prepare('SELECT a.id,a.ext FROM attachments a JOIN messages m ON m.id=a.message_id WHERE m.conversation_id=?').all(`chan_${ch.id}`));
+  db.transaction(()=>{db.prepare('DELETE FROM conversations WHERE id=?').run(`chan_${ch.id}`);db.prepare('DELETE FROM channels WHERE id=?').run(ch.id);})();
+  notifyGroup(g.id,{type:'groups_changed'});
+  res.json({ok:true});
+});
 app.post('/api/groups/:groupId/transfer',requireAuth,(req,res)=>{
   const g=getGroup(req.params.groupId);if(!g)return res.status(404).json({error:'Group not found.'});
   if(g.owner_id!==req.session.userId)return res.status(403).json({error:'Only the group owner can transfer this group.'});
@@ -375,9 +408,10 @@ app.delete('/api/groups/:groupId',requireAuth,(req,res)=>{
   const g=getGroup(req.params.groupId);if(!g)return res.status(404).json({error:'Group not found.'});
   if(g.owner_id!==req.session.userId)return res.status(403).json({error:'Only the group owner can delete this group.'});
   const members=db.prepare('SELECT user_id FROM group_members WHERE group_id=?').all(g.id).map(x=>x.user_id);
-  for(const f of db.prepare('SELECT a.id,a.ext FROM attachments a JOIN messages m ON m.id=a.message_id WHERE m.conversation_id=?').all(`group_${g.id}`))fs.rm(path.join(ATT_DIR,`${f.id}.${f.ext}`),{force:true},()=>{});
+  for(const f of db.prepare('SELECT a.id,a.ext FROM attachments a JOIN messages m ON m.id=a.message_id JOIN conversations cv ON cv.id=m.conversation_id WHERE cv.group_id=?').all(g.id))fs.rm(path.join(ATT_DIR,`${f.id}.${f.ext}`),{force:true},()=>{});
   db.transaction(()=>{
-    db.prepare('DELETE FROM conversations WHERE id=?').run(`group_${g.id}`);
+    db.prepare('DELETE FROM conversations WHERE group_id=?').run(g.id);
+    db.prepare('DELETE FROM channels WHERE group_id=?').run(g.id);
     db.prepare('DELETE FROM group_members WHERE group_id=?').run(g.id);
     db.prepare('DELETE FROM chat_groups WHERE id=?').run(g.id);
   })();
