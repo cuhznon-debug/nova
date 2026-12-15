@@ -300,6 +300,7 @@ app.post('/api/groups',requireAuth,groupLimiter,(req,res)=>{
   const uid=req.session.userId;
   const name=cleanText(req.body?.name,40), desc=cleanText(req.body?.desc,140), icon=cleanIcon(req.body?.icon);
   if(name.length<1)return res.status(400).json({error:'Give your group a name.'});
+  if(db.prepare('SELECT 1 FROM chat_groups WHERE lower(name)=lower(?)').get(name))return res.status(409).json({error:'That group name is already taken. Try another.'});
   if(db.prepare('SELECT COUNT(*) c FROM chat_groups WHERE owner_id=?').get(uid).c>=20)return res.status(400).json({error:'You can own up to 20 groups.'});
   const gid=id('g');
   db.transaction(()=>{
