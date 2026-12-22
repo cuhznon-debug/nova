@@ -109,7 +109,7 @@ button{cursor:pointer;color:inherit}
 .modal.profile-modal{position:relative}.profile-modal>.pm-banner,.profile-modal>.pm-body{position:relative;z-index:1}.profile-modal .pm-avatar{border-color:var(--pm,#111525)}.profile-modal{box-shadow:0 0 0 1px var(--pm,transparent),0 30px 80px rgba(0,0,0,.5)}
 .profile-modal .tag{border-color:color-mix(in srgb,var(--pm,#8b5cf6) 45%,transparent)}
 .pm-stats{display:flex;gap:16px;align-items:center;margin:10px 0 2px;flex-wrap:wrap}.pm-stats button{background:none;border:0;padding:0;color:#aeb5c9;font-size:13px;cursor:pointer}.pm-stats button b{color:#fff;font-size:15px}.pm-stats button:hover{text-decoration:underline}
-.profile-card{position:relative;overflow:hidden}.profile-card>*{position:relative;z-index:1}.profile-card>.pc-backdrop{position:absolute;inset:0;z-index:0}.pc-backdrop:after{content:"";position:absolute;inset:0;background:rgba(10,12,22,.6)}
+.profile-card{position:relative}.profile-card>*{position:relative;z-index:1}.profile-card>.pc-backdrop{position:absolute;inset:0;z-index:0;border-radius:inherit;overflow:hidden}.pc-backdrop:after{content:"";position:absolute;inset:0;background:rgba(10,12,22,.6)}
 .follow-row{display:flex;align-items:center;gap:12px;padding:9px 6px;border-radius:12px;cursor:pointer}.follow-row:hover{background:rgba(255,255,255,.05)}.follow-row b{display:block;font-size:14px}.follow-row span{font-size:12px;color:#8d95aa}
 #appBg{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}#appBg:after{content:"";position:absolute;inset:0;background:rgba(8,10,18,var(--appdim,.5))}.app{position:relative;z-index:1}
 .themed .primary,.themed .send,.themed .accept,.themed .logo{background:linear-gradient(135deg,var(--accent),var(--accent2))}
@@ -148,6 +148,21 @@ input[type=color]{width:42px;height:34px;padding:2px;border-radius:10px;border:1
 .pending-att{display:flex;align-items:center;gap:10px;margin:0 0 8px;padding:8px 12px;background:#111525;border:1px solid var(--border);border-radius:12px;font-size:13px}.pending-att[hidden]{display:none}.pending-att b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}.pending-att span{color:#8d95aa;font-size:11px}.pending-att button{margin-left:auto;background:none;border:0;color:#9299ad;font-size:18px;cursor:pointer}
 .link-box{background:#0d1120;border:1px solid var(--border);border-radius:12px;padding:12px 14px;word-break:break-all}.link-box b{display:block;font-size:16px;margin-bottom:4px}.link-box span{font-size:12px;color:#8d95aa}
 .lightbox{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;place-items:center;z-index:70;cursor:zoom-out}.lightbox.open{display:grid}.lightbox img{max-width:92vw;max-height:90vh;border-radius:12px}
+/* see-through panels when a website backdrop is set */
+.has-appbg .rail{background:rgba(8,10,18,.62)}
+.has-appbg .sidebar{background:rgba(15,18,32,.6)}
+.has-appbg .right{background:rgba(15,18,32,.55)}
+.has-appbg .main{background:transparent}
+@media(max-width:900px){.has-appbg .sidebar{background:rgba(15,18,32,.96)}}
+/* RGB outline around the whole page */
+@property --rgb-angle{syntax:"<angle>";initial-value:0deg;inherits:false}
+#rgbFrame{position:fixed;inset:0;z-index:2000;pointer-events:none;padding:3px;
+  background:conic-gradient(from var(--rgb-angle),#ff0040,#ff9500,#ffee00,#22ff66,#00d5ff,#4466ff,#c23bff,#ff0040);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;
+  animation:rgb-spin 6s linear infinite}
+@keyframes rgb-spin{to{--rgb-angle:360deg}}
+@media(prefers-reduced-motion:reduce){#rgbFrame{animation:none}}
+#rgbFrame[hidden]{display:none}
 </style>
 
 <style>
@@ -158,6 +173,7 @@ input[type=color]{width:42px;height:34px;padding:2px;border-radius:10px;border:1
 </style>
 </head>
 <body>
+<div id="rgbFrame" aria-hidden="true"></div>
 <div id="authOverlay" class="auth-backdrop">
   <div class="auth-card">
     <div class="auth-logo">N<span>O</span>VA</div>
@@ -246,6 +262,8 @@ input[type=color]{width:42px;height:34px;padding:2px;border-radius:10px;border:1
 <button id="changeBanner">▧ Change banner</button>
 <button id="changeBackdrop">▨ Profile backdrop</button>
 <button id="removeBackdrop" hidden>✕ Remove backdrop</button>
+<button id="siteBackdrop">▦ Website backdrop</button>
+<button id="removeSiteBackdrop" hidden>✕ Remove website backdrop</button>
 <input id="backdropFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime,.mp4,.mov" hidden>
 <input id="avatarFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime,.mp4,.mov" hidden>
 <input id="bannerFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime,.mp4,.mov" hidden>
@@ -269,6 +287,7 @@ input[type=color]{width:42px;height:34px;padding:2px;border-radius:10px;border:1
             <div class="ap-row" style="margin-top:10px"><label>Main <input type="color" id="appAccent" value="#8b5cf6"></label><label>Second <input type="color" id="appAccent2" value="#38bdf8"></label><label>Background <input type="color" id="appBgColor" value="#080a12"></label></div></div>
           <div class="setting" style="display:block"><h3>Background picture</h3><p>Put a photo, GIF or video behind the whole app.</p>
             <div class="ap-row" style="margin-top:10px"><button class="secondary" id="appBgPick">Upload</button><button class="secondary" id="appBgRemove" hidden>Remove</button><input id="appBgFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime,.mp4,.mov" hidden><label>Darken <input type="range" id="appDim" min="0" max="80" value="50"></label></div></div>
+          <div class="setting"><div><h3>RGB outline</h3><p>Rainbow glow around the edge of the page (this device).</p></div><button class="toggle on" id="rgbToggle" type="button"></button></div>
           <div class="setting"><div><h3>Reset appearance</h3><p>Go back to Nova's default look.</p></div><button class="secondary" id="appReset">Reset</button></div>
         </div>
         <div class="setting-group"><div class="setting-title">Account</div>
@@ -573,7 +592,7 @@ updateProfileUI();
   }
   function renderAll(){const keepPage=document.querySelector('.page.active')?.id;renderConversations(document.getElementById('chatSearch')?.value||'');renderGroups();renderSocial(document.getElementById('userSearch')?.value||'');updateProfileUI();applyProfileVisuals();if(selected && state.conversations.some(c=>c.id===selected)) selectConversation(selected);else if(state.conversations[0]) selectConversation(state.conversations[0].id);else showEmptyChat();
     const ae=document.getElementById('accountEmail');if(ae)ae.textContent=me?.email||'';
-    document.querySelectorAll('.toggle').forEach(t=>{const k=t.dataset.setting,v=state.settings[k];t.classList.toggle('on',k==='compact'?!!v:v!==false)});
+    document.querySelectorAll('.toggle[data-setting]').forEach(t=>{const k=t.dataset.setting,v=state.settings[k];t.classList.toggle('on',k==='compact'?!!v:v!==false)});
     if(keepPage&&keepPage!=='messagesPage'){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===keepPage));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page+'Page'===keepPage));}}
   function channelRows(gid){
     return (state.channels||[]).filter(ch=>ch.groupId===gid).map(ch=>{
@@ -652,6 +671,8 @@ updateProfileUI();
     if(a2)root.style.setProperty('--accent2',a2);else root.style.removeProperty('--accent2');
     if(bg)root.style.setProperty('--bg',bg);else root.style.removeProperty('--bg');
     root.classList.toggle('themed',!!(a||a2));
+    root.classList.toggle('has-appbg',!!okMedia(st.appBg));
+    const rs=document.getElementById('removeSiteBackdrop');if(rs)rs.hidden=!okMedia(st.appBg);
     root.style.setProperty('--appdim',String((st.appDim==null?50:st.appDim)/100));
     let L=document.getElementById('appBg');
     if(okMedia(st.appBg)){if(!L){L=document.createElement('div');L.id='appBg';document.body.prepend(L)}
@@ -671,8 +692,14 @@ updateProfileUI();
     q('appBgColor').oninput=e=>{state.settings.appBgColor=e.target.value;applyAppTheme();debounced({appBgColor:e.target.value})};
     q('appDim').oninput=e=>{state.settings.appDim=+e.target.value;applyAppTheme();debounced({appDim:+e.target.value})};
     q('appBgPick').onclick=()=>q('appBgFile').click();
-    q('appBgFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const r=await pickMedia(f,'backdrop');setUploadStatus('Saving…');await saveTheme({appBg:r.url,appBgPoster:r.poster},'Background saved')}catch(err){showToast(err.message)}finally{setUploadStatus('')}};
+    q('appBgFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const r=await pickMedia(f,'backdrop',{w:1920,h:1080});setUploadStatus('Saving…');await saveTheme({appBg:r.url,appBgPoster:r.poster},'Background saved')}catch(err){showToast(err.message)}finally{setUploadStatus('')}};
     q('appBgRemove').onclick=()=>saveTheme({appBg:null},'Background removed');
+    q('siteBackdrop').onclick=()=>q('appBgFile').click();
+    q('removeSiteBackdrop').onclick=()=>saveTheme({appBg:null},'Website backdrop removed');
+    let rgbOn=true;try{rgbOn=localStorage.getItem('novaRgb')!=='off'}catch{}
+    const paintRgb=()=>{q('rgbFrame').hidden=!rgbOn;q('rgbToggle').classList.toggle('on',rgbOn)};
+    q('rgbToggle').onclick=()=>{rgbOn=!rgbOn;try{localStorage.setItem('novaRgb',rgbOn?'on':'off')}catch{}paintRgb()};
+    paintRgb();
     q('appReset').onclick=()=>{if(!confirm('Reset colors and background to the default look?'))return;saveTheme({appAccent:null,appAccent2:null,appBgColor:null,appBg:null,appDim:50},'Appearance reset')};
     q('changeBackdrop').onclick=()=>q('backdropFile').click();
     q('removeBackdrop').onclick=async()=>{try{const d=await api('/api/profile',{method:'PUT',body:JSON.stringify({backdrop:null,backdropPoster:null})});profile=clone(d.profile);state.profile=d.profile;applyProfileVisuals();showToast('Backdrop removed')}catch(e){showToast(e.message)}};
@@ -740,8 +767,8 @@ updateProfileUI();
     v.onloadedmetadata=()=>{if(!isFinite(v.duration)||!v.videoWidth)return bad(generic);if(v.duration>MAX_SEC)return bad(`That video is ${fmtLen(v.duration)} long. The limit is 10 minutes.`);v.onseeked=()=>{clearTimeout(t);res({v,url})};v.currentTime=Math.min(0.5,v.duration/2)};
     v.onerror=()=>bad(generic);v.src=url;
   })}
-  async function pickMedia(file,purpose){
-    const o=purpose==='avatar'?{w:256,h:256}:purpose==='backdrop'?{w:960,h:540}:{w:1000,h:300},label=purpose==='avatar'?'Uploading picture…':purpose==='backdrop'?'Uploading backdrop…':'Uploading banner…';
+  async function pickMedia(file,purpose,size){
+    const o=size||purpose==='avatar'?{w:256,h:256}:purpose==='backdrop'?{w:960,h:540}:{w:1000,h:300},label=purpose==='avatar'?'Uploading picture…':purpose==='backdrop'?'Uploading backdrop…':'Uploading banner…';
     const vid=/^video\/(mp4|quicktime)$/.test(file.type)||/\.(mp4|mov)$/i.test(file.name);
     if(vid){
       if(file.size>100*MB1)throw new Error('That video is over 100 MB. Try a lower-quality export or a shorter clip.');
@@ -1078,7 +1105,7 @@ updateProfileUI();
 
 
   document.querySelectorAll('.color-swatch').forEach(s=>s.onclick=async()=>{document.querySelectorAll('.color-swatch').forEach(x=>x.classList.remove('active'));s.classList.add('active');profileAccent=s.dataset.accent;profile.accent=profileAccent;await api('/api/profile',{method:'PUT',body:JSON.stringify({accent:profileAccent})});applyProfileVisuals();document.getElementById('bannerPreview').style.background=`linear-gradient(135deg,${profileAccent},#154c72)`});
-  document.querySelectorAll('.toggle').forEach(t=>t.onclick=async()=>{t.classList.toggle('on');await api('/api/settings',{method:'PUT',body:JSON.stringify({[t.dataset.setting]:t.classList.contains('on')})});showToast(`${t.dataset.setting} ${t.classList.contains('on')?'enabled':'disabled'}`)});
+  document.querySelectorAll('.toggle[data-setting]').forEach(t=>t.onclick=async()=>{t.classList.toggle('on');await api('/api/settings',{method:'PUT',body:JSON.stringify({[t.dataset.setting]:t.classList.contains('on')})});showToast(`${t.dataset.setting} ${t.classList.contains('on')?'enabled':'disabled'}`)});
   async function loadRequests(){requestRows=await api('/api/friends/requests').then(x=>x.requests||[]).catch(()=>[])}
   async function reload(){const d=await api('/api/bootstrap');hydrate(d);await loadRequests();renderAll();}
   let audioCtx=null;function beep(){try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type='sine';o.frequency.value=880;g.gain.setValueAtTime(0.0001,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(0.08,audioCtx.currentTime+0.01);g.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+0.18);o.connect(g).connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+0.2)}catch{}}
