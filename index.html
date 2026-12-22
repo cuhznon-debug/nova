@@ -154,6 +154,13 @@ input[type=color]{width:42px;height:34px;padding:2px;border-radius:10px;border:1
 .has-appbg .right{background:rgba(15,18,32,.55)}
 .has-appbg .main{background:transparent}
 @media(max-width:900px){.has-appbg .sidebar{background:rgba(15,18,32,.96)}}
+/* custom panel color and see-through amount */
+.custom-panels .rail,.custom-panels .sidebar,.custom-panels .right,.custom-panels .header,.custom-panels .composer,.custom-panels .profile-card,.custom-panels .setting{background:color-mix(in srgb,var(--panel-base) var(--solid),transparent)}
+.custom-panels .main{background:transparent}
+@media(max-width:900px){.custom-panels .sidebar{background:var(--panel-base)}}
+.logo,#railProfile{position:relative;overflow:hidden}
+.logo.rgb{background:conic-gradient(from var(--rgb-angle),#ff0040,#ff9500,#ffee00,#22ff66,#00d5ff,#4466ff,#c23bff,#ff0040)!important;animation:rgb-spin 4s linear infinite;text-shadow:0 1px 4px rgba(0,0,0,.7)}
+@media(prefers-reduced-motion:reduce){.logo.rgb{animation:none}}
 /* RGB outline around the whole page */
 @property --rgb-angle{syntax:"<angle>";initial-value:0deg;inherits:false}
 #rgbFrame{position:fixed;inset:0;z-index:2000;pointer-events:none;padding:3px;
@@ -284,7 +291,10 @@ input[type=color]{width:42px;height:34px;padding:2px;border-radius:10px;border:1
         </div>
         <div class="setting-group"><div class="setting-title">Appearance</div>
           <div class="setting" style="display:block"><h3>App colors</h3><p>Change the colors of the whole app, not just your profile.</p>
-            <div class="ap-row" style="margin-top:10px"><label>Main <input type="color" id="appAccent" value="#8b5cf6"></label><label>Second <input type="color" id="appAccent2" value="#38bdf8"></label><label>Background <input type="color" id="appBgColor" value="#080a12"></label></div></div>
+            <div class="ap-row" style="margin-top:10px"><label>Main <input type="color" id="appAccent" value="#8b5cf6"></label><label>Second <input type="color" id="appAccent2" value="#38bdf8"></label><label>Background <input type="color" id="appBgColor" value="#080a12"></label><button class="secondary" id="appColorRemove" type="button">Remove color</button></div>
+            <div class="ap-row" style="margin-top:10px"><label>See-through <input type="range" id="appSeeThrough" min="0" max="100" value="0"></label></div></div>
+          <div class="setting" style="display:block"><h3>Logo (top left)</h3><p>Change the N: a color, RGB, your own picture or GIF, or your profile picture.</p>
+            <div class="ap-row" style="margin-top:10px"><select id="appLogoMode" style="background:#0d1120;color:inherit;border:1px solid var(--border);border-radius:10px;padding:8px"><option value="default">Default N</option><option value="color">Color</option><option value="rgb">RGB</option><option value="media">Picture or GIF</option><option value="profile">Follow my profile picture</option></select><label>Color <input type="color" id="appLogoColor" value="#8b5cf6"></label><button class="secondary" id="appLogoPick" type="button">Upload picture or GIF</button><input id="appLogoFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime,.mp4,.mov" hidden></div></div>
           <div class="setting" style="display:block"><h3>Background picture</h3><p>Put a photo, GIF or video behind the whole app.</p>
             <div class="ap-row" style="margin-top:10px"><button class="secondary" id="appBgPick">Upload</button><button class="secondary" id="appBgRemove" hidden>Remove</button><input id="appBgFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime,.mp4,.mov" hidden><label>Darken <input type="range" id="appDim" min="0" max="80" value="50"></label></div></div>
           <div class="setting"><div><h3>RGB outline</h3><p>Rainbow glow around the edge of the page (this device).</p></div><button class="toggle on" id="rgbToggle" type="button"></button></div>
@@ -575,7 +585,7 @@ updateProfileUI();
     return `<img src="${esc(url)}" alt="" draggable="false">`;
   }
   function mountMedia(el,url,poster){if(!el)return;el.querySelector(':scope > .media-fill')?.remove();if(!okMedia(url))return;const d=document.createElement('div');d.className='media-fill';d.innerHTML=mediaTag(url,poster);el.appendChild(d)}
-  function paintOwnMedia(){mountMedia(document.querySelector('#profilePage .profile-main .avatar'),profile.avatar,profile.avatarPoster);mountMedia(document.querySelector('#profilePage .profile-cover'),profile.banner,profile.bannerPoster)}
+  function paintOwnMedia(){mountMedia(document.querySelector('#profilePage .profile-main .avatar'),profile.avatar,profile.avatarPoster);mountMedia(document.querySelector('#profilePage .profile-cover'),profile.banner,profile.bannerPoster);mountMedia(document.getElementById('railProfile'),profile.avatar,profile.avatarPoster)}
   const _apv=applyProfileVisuals;applyProfileVisuals=function(){_apv();paintOwnMedia();if(typeof applyAppTheme==='function'){applyAppTheme();refreshOwnStats()}};
   function bannerCss(u){const b=stillUrl(u.banner,u.bannerPoster);const a=/^#[0-9a-fA-F]{6}$/.test(u.accent||'')?u.accent:'#8b5cf6';return b?`url('${b}') center/cover`:`linear-gradient(135deg,${a}66,#154c72 55%,#11182c)`}
   function avatarFor(id,cls='sm',click=false){const u=user(id);const av=stillUrl(u.avatar,u.avatarPoster);return `<div class="avatar ${cls}"${click?` data-profile="${esc(id)}"`:''} style="${click?'cursor:pointer;':''}background:${av?`url('${av}') center/cover`:'linear-gradient(135deg,#7c3aed,#0ea5e9)'};position:relative">${av?'':esc(u.initial||u.name?.[0]||'N')}${u.online&&cls!=='lg'?'<i class="status-dot"></i>':''}</div>`}
@@ -664,6 +674,17 @@ updateProfileUI();
       el.querySelectorAll('[data-fl]').forEach(x=>x.onclick=()=>showFollowList(me.id,x.dataset.fl,'You'));
     }catch{}
   }
+  function paintLogo(st){
+    const el=document.querySelector('.logo');if(!el)return;
+    const mode=st.appLogoMode||'default';
+    const url=mode==='media'?st.appLogo:mode==='profile'?profile.avatar:null;
+    const poster=mode==='media'?st.appLogoPoster:profile.avatarPoster;
+    const key=[mode,url,st.appLogoColor,profile.name].join('|');if(el.dataset.key===key)return;el.dataset.key=key;
+    el.classList.toggle('rgb',mode==='rgb');el.style.background='';el.textContent='N';
+    if(mode==='color')el.style.background=st.appLogoColor||'#8b5cf6';
+    if(url&&okMedia(url)){el.textContent='';mountMedia(el,url,poster)}
+    else if(mode==='profile'){el.textContent=(profile.name||'N')[0].toUpperCase();el.style.background='linear-gradient(135deg,#7c3aed,#0ea5e9)'}
+  }
   function applyAppTheme(){
     const st=state.settings||{},root=document.documentElement,hex=v=>/^#[0-9a-fA-F]{6}$/.test(v||'')?v:null;
     const a=hex(st.appAccent),a2=hex(st.appAccent2),bg=hex(st.appBgColor);
@@ -678,7 +699,14 @@ updateProfileUI();
     if(okMedia(st.appBg)){if(!L){L=document.createElement('div');L.id='appBg';document.body.prepend(L)}
       if(L.dataset.src!==st.appBg){L.dataset.src=st.appBg;L.innerHTML=`<div class="media-fill">${mediaTag(st.appBg,st.appBgPoster)}</div>`}}
     else if(L)L.remove();
+    const solid=st.appSolid!=null?st.appSolid:(okMedia(st.appBg)?60:100);
+    root.classList.toggle('custom-panels',!!bg||st.appSolid!=null);
+    root.style.setProperty('--solid',solid+'%');
+    root.style.setProperty('--panel-base',bg?`color-mix(in srgb,${bg} 90%,#fff)`:'#0f1220');
+    paintLogo(st);
     const q=id=>document.getElementById(id);
+    if(q('appSeeThrough'))q('appSeeThrough').value=100-solid;
+    if(q('appLogoMode')){q('appLogoMode').value=st.appLogoMode||'default';q('appLogoColor').value=hex(st.appLogoColor)||'#8b5cf6'}
     if(q('appAccent')){q('appAccent').value=a||profile.accent||'#8b5cf6';q('appAccent2').value=a2||'#38bdf8';q('appBgColor').value=bg||'#080a12';q('appDim').value=st.appDim==null?50:st.appDim;q('appBgRemove').hidden=!okMedia(st.appBg)}
     const pc=document.querySelector('#profilePage .profile-card');
     if(pc){const cur=pc.querySelector(':scope > .pc-backdrop');if(!okMedia(profile.backdrop)){cur?.remove()}else if(!cur||cur.dataset.src!==profile.backdrop){cur?.remove();const d=document.createElement('div');d.className='pc-backdrop';d.dataset.src=profile.backdrop;d.innerHTML=`<div class="media-fill">${mediaTag(profile.backdrop,profile.backdropPoster)}</div>`;pc.prepend(d)}}
@@ -691,6 +719,12 @@ updateProfileUI();
     q('appAccent2').oninput=e=>{state.settings.appAccent2=e.target.value;applyAppTheme();debounced({appAccent2:e.target.value})};
     q('appBgColor').oninput=e=>{state.settings.appBgColor=e.target.value;applyAppTheme();debounced({appBgColor:e.target.value})};
     q('appDim').oninput=e=>{state.settings.appDim=+e.target.value;applyAppTheme();debounced({appDim:+e.target.value})};
+    q('appSeeThrough').oninput=e=>{state.settings.appSolid=100-e.target.value;applyAppTheme();debounced({appSolid:state.settings.appSolid})};
+    q('appColorRemove').onclick=()=>{clearTimeout(t);pend={};saveTheme({appAccent:null,appAccent2:null,appBgColor:null},'Color removed')};
+    q('appLogoMode').onchange=e=>saveTheme({appLogoMode:e.target.value},'Logo updated');
+    q('appLogoColor').oninput=e=>{Object.assign(state.settings,{appLogoMode:'color',appLogoColor:e.target.value});applyAppTheme();debounced({appLogoMode:'color',appLogoColor:e.target.value})};
+    q('appLogoPick').onclick=()=>q('appLogoFile').click();
+    q('appLogoFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const r=await pickMedia(f,'avatar');setUploadStatus('Saving…');await saveTheme({appLogo:r.url,appLogoPoster:r.poster,appLogoMode:'media'},'Logo saved')}catch(err){showToast(err.message)}finally{setUploadStatus('')}};
     q('appBgPick').onclick=()=>q('appBgFile').click();
     q('appBgFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const r=await pickMedia(f,'backdrop',{w:1920,h:1080});setUploadStatus('Saving…');await saveTheme({appBg:r.url,appBgPoster:r.poster},'Background saved')}catch(err){showToast(err.message)}finally{setUploadStatus('')}};
     q('appBgRemove').onclick=()=>saveTheme({appBg:null},'Background removed');
@@ -700,7 +734,7 @@ updateProfileUI();
     const paintRgb=()=>{q('rgbFrame').hidden=!rgbOn;q('rgbToggle').classList.toggle('on',rgbOn)};
     q('rgbToggle').onclick=()=>{rgbOn=!rgbOn;try{localStorage.setItem('novaRgb',rgbOn?'on':'off')}catch{}paintRgb()};
     paintRgb();
-    q('appReset').onclick=()=>{if(!confirm('Reset colors and background to the default look?'))return;saveTheme({appAccent:null,appAccent2:null,appBgColor:null,appBg:null,appDim:50},'Appearance reset')};
+    q('appReset').onclick=()=>{if(!confirm('Reset colors and background to the default look?'))return;saveTheme({appAccent:null,appAccent2:null,appBgColor:null,appBg:null,appDim:50,appSolid:null,appLogoMode:null,appLogo:null,appLogoColor:null},'Appearance reset')};
     q('changeBackdrop').onclick=()=>q('backdropFile').click();
     q('removeBackdrop').onclick=async()=>{try{const d=await api('/api/profile',{method:'PUT',body:JSON.stringify({backdrop:null,backdropPoster:null})});profile=clone(d.profile);state.profile=d.profile;applyProfileVisuals();showToast('Backdrop removed')}catch(e){showToast(e.message)}};
     let t2;const debounced2=c=>{clearTimeout(t2);t2=setTimeout(async()=>{try{await api('/api/profile',{method:'PUT',body:JSON.stringify({accent:c})});state.users[me.id]={...state.users[me.id],accent:c}}catch(e){showToast(e.message)}},400)};

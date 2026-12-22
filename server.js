@@ -99,12 +99,17 @@ function cleanProfile(current, input = {}, uid) {
   return p;
 }
 const SETTING_KEYS = ['notifications', 'online', 'sounds', 'compact', 'dark'];
-const HEX_KEYS = ['appAccent', 'appAccent2', 'appBgColor'];
+const HEX_KEYS = ['appAccent', 'appAccent2', 'appBgColor', 'appLogoColor'];
+const LOGO_MODES = ['default', 'color', 'rgb', 'media', 'profile'];
 const cleanSettings = (current, input = {}, uid) => {
   const s = { ...current };
   for (const k of SETTING_KEYS) if (k in input) s[k] = !!input[k];
   for (const k of HEX_KEYS) if (k in input) { if (input[k] == null || input[k] === '') delete s[k]; else if (/^#[0-9a-fA-F]{6}$/.test(String(input[k]))) s[k] = String(input[k]).toLowerCase(); else throw new Error('Pick a valid color.'); }
   if ('appDim' in input) s.appDim = Math.max(0, Math.min(80, Math.round(Number(input.appDim) || 0)));
+  if ('appSolid' in input) { if (input.appSolid == null) delete s.appSolid; else s.appSolid = Math.max(0, Math.min(100, Math.round(Number(input.appSolid) || 0))); }
+  if ('appLogoMode' in input) { if (LOGO_MODES.includes(input.appLogoMode)) s.appLogoMode = input.appLogoMode; else delete s.appLogoMode; }
+  if ('appLogo' in input) { const v = cleanMediaUrl(input.appLogo, uid, current.appLogo); if (v) { if (v !== current.appLogo) s.appLogoPoster = null; s.appLogo = v; } else { delete s.appLogo; delete s.appLogoPoster; } }
+  if ('appLogoPoster' in input && s.appLogo) { const v = cleanMediaUrl(input.appLogoPoster, uid, current.appLogoPoster, { posterOnly: true }); if (v) s.appLogoPoster = v; else delete s.appLogoPoster; }
   if ('appBg' in input) { const v = cleanMediaUrl(input.appBg, uid, current.appBg); if (v) { if (v !== current.appBg) s.appBgPoster = null; s.appBg = v; } else { delete s.appBg; delete s.appBgPoster; } }
   if ('appBgPoster' in input && s.appBg) { const v = cleanMediaUrl(input.appBgPoster, uid, current.appBgPoster, { posterOnly: true }); if (v) s.appBgPoster = v; else delete s.appBgPoster; }
   return s;
@@ -523,7 +528,7 @@ function mp4Seconds(file) {
 function mediaDirSize() { let t = 0; for (const f of fs.readdirSync(MEDIA_DIR)) { try { t += fs.statSync(path.join(MEDIA_DIR, f)).size; } catch {} } return t; }
 function gcMedia(uid, profile) {
   const st = json((getUser(uid) || {}).settings_json, {});
-  const keep = new Set([profile.avatar, profile.avatarPoster, profile.banner, profile.bannerPoster, profile.backdrop, profile.backdropPoster, st.appBg, st.appBgPoster].filter(Boolean).map(u => (MEDIA_URL_RE.exec(u) || [])[1]).filter(Boolean));
+  const keep = new Set([profile.avatar, profile.avatarPoster, profile.banner, profile.bannerPoster, profile.backdrop, profile.backdropPoster, st.appBg, st.appBgPoster, st.appLogo, st.appLogoPoster].filter(Boolean).map(u => (MEDIA_URL_RE.exec(u) || [])[1]).filter(Boolean));
   for (const g of db.prepare('SELECT avatar,avatar_poster,banner,banner_poster FROM chat_groups').all())
     for (const u of [g.avatar, g.avatar_poster, g.banner, g.banner_poster]) { const id = u && (MEDIA_URL_RE.exec(u) || [])[1]; if (id) keep.add(id); }
   const rows = db.prepare("SELECT id,ext FROM media WHERE owner_id=? AND created_at < datetime('now','-15 minutes')").all(uid);
