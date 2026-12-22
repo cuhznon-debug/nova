@@ -15,6 +15,7 @@ Sign up in the browser to create your first account. There are no built-in demo 
 | Variable | Purpose |
 |---|---|
 | `SESSION_SECRET` | **Required in production.** Long random string. The server refuses to start without it. |
+| `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | Optional. Keep accounts, logins and messages in a hosted Turso database, so they survive restarts on hosts without a disk. Uploaded files are still stored locally. |
 | `NOVA_DATA_DIR` | Where `nova.sqlite` and `sessions.sqlite` live. Must be a persistent disk in production (`/var/data` on Render). |
 | `NOVA_MEDIA_MAX_MB` | Total storage allowed for profile pictures/banners (default 2048). Uploads are refused beyond this. |
 | `NOVA_PURGE_DEMO=true` | One-time: deletes any `@nova.local` demo accounts on startup. Remove it afterwards. |

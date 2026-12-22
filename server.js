@@ -1,7 +1,6 @@
 import express from 'express';
 import session from 'express-session';
 import bcrypt from 'bcryptjs';
-import Database from 'better-sqlite3';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import http from 'node:http';
@@ -24,9 +23,28 @@ if (IS_PROD && !process.env.SESSION_SECRET) {
 const DATA_DIR = process.env.NOVA_DATA_DIR || path.join(__dirname, 'data');
 const fs = await import('node:fs');
 fs.mkdirSync(DATA_DIR, {recursive:true});
-const db = new Database(path.join(DATA_DIR, 'nova.sqlite'));
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
+// With TURSO_DATABASE_URL set, accounts live in a hosted database that survives restarts.
+// Without it, a local SQLite file is used.
+const REMOTE_DB = process.env.TURSO_DATABASE_URL;
+const { default: Database } = await import(REMOTE_DB ? 'libsql' : 'better-sqlite3');
+const db = REMOTE_DB
+  ? new Database(REMOTE_DB, { authToken: process.env.TURSO_AUTH_TOKEN })
+  : new Database(path.join(DATA_DIR, 'nova.sqlite'));
+if (!REMOTE_DB) db.exec('PRAGMA journal_mode = WAL');
+db.exec('PRAGMA foreign_keys = ON');
+
+// Logins (sessions) are kept in the hosted database too.
+class DbSessionStore extends session.Store {
+  constructor() {
+    super();
+    db.exec('CREATE TABLE IF NOT EXISTS sessions (sid TEXT PRIMARY KEY, data TEXT NOT NULL, expires INTEGER NOT NULL)');
+    db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now());
+  }
+  run(cb, fn) { let out; try { out = fn(); } catch (e) { return cb?.(e); } cb?.(null, out); }
+  get(sid, cb) { this.run(cb, () => { const r = db.prepare('SELECT data FROM sessions WHERE sid=? AND expires>?').get(sid, Date.now()); return r ? JSON.parse(r.data) : null; }); }
+  set(sid, data, cb) { this.run(cb, () => { db.prepare('INSERT OR REPLACE INTO sessions(sid,data,expires) VALUES(?,?,?)').run(sid, JSON.stringify(data), data.cookie?.expires ? new Date(data.cookie.expires).getTime() : Date.now() + 86400000); }); }
+  destroy(sid, cb) { this.run(cb, () => { db.prepare('DELETE FROM sessions WHERE sid=?').run(sid); }); }
+}
 
 app.disable('x-powered-by');
 app.use((req, res, next) => {
@@ -116,7 +134,7 @@ const cleanSettings = (current, input = {}, uid) => {
 };
 const sessionMiddleware = session({
   secret: process.env.SESSION_SECRET || 'nova-dev-change-this-secret',
-  store: new SQLite3Store(path.join(DATA_DIR, 'sessions.sqlite')),
+  store: REMOTE_DB ? new DbSessionStore() : new SQLite3Store(path.join(DATA_DIR, 'sessions.sqlite')),
   resave: false,
   saveUninitialized: false,
   cookie: { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: 1000 * 60 * 60 * 24 * 30 }
